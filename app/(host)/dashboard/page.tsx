@@ -13,6 +13,10 @@ import {
 import { useRouter } from 'next/navigation';
 import { auth, db } from "@/lib/firebase"; 
 
+// --- ZIP İÇİN GEREKLİ KÜTÜPHANELER ---
+import JSZip from 'jszip';
+import { saveAs } from 'file-saver';
+
 export default function Dashboard() {
   const router = useRouter();
   
@@ -22,7 +26,10 @@ export default function Dashboard() {
   const [eventData, setEventData] = useState<any>(null);
   const [photos, setPhotos] = useState<any[]>([]);
   
-  // Lightbox State (Seçili Fotoğraf)
+  // İndirme Durumu
+  const [isDownloading, setIsDownloading] = useState(false);
+
+  // Lightbox State
   const [selectedPhoto, setSelectedPhoto] = useState<any>(null);
 
   // Form State
@@ -103,13 +110,55 @@ export default function Dashboard() {
       
       try {
           await deleteDoc(doc(db, "media", photoId));
-          // Eğer lightbox açıksa kapat
           if (selectedPhoto?.id === photoId) setSelectedPhoto(null);
       } catch (error) {
           console.error("Silme hatası:", error);
           alert("Silinemedi.");
       }
   }
+
+  // --- YENİ: ZIP İNDİRME FONKSİYONU ---
+  const handleDownloadZip = async () => {
+    if (photos.length === 0) return alert("İndirilecek anı yok.");
+    
+    setIsDownloading(true);
+    const zip = new JSZip();
+    const folder = zip.folder(`${eventData.eventName.replace(/ /g, "_")}_Ani_Arsivi`); // Klasör adı
+
+    try {
+        // Tüm fotoğrafları döngüyle indir ve zip'e ekle
+        const promises = photos.map(async (photo) => {
+            try {
+                // Dosyayı çek (Fetch)
+                const response = await fetch(photo.url);
+                const blob = await response.blob();
+                
+                // Dosya uzantısını belirle
+                const ext = photo.type === 'video' ? 'mp4' : 'jpg'; 
+                // Dosya adı: MisafirAdi_ID.jpg
+                const filename = `${photo.guestName.replace(/ /g, "_")}_${photo.id.substring(0,5)}.${ext}`;
+                
+                if (folder) folder.file(filename, blob);
+            } catch (err) {
+                console.error("Dosya indirilemedi:", photo.url);
+            }
+        });
+
+        // Hepsinin bitmesini bekle
+        await Promise.all(promises);
+
+        // ZIP oluştur ve kaydet
+        const content = await zip.generateAsync({ type: "blob" });
+        saveAs(content, `${eventData.eventName}_Arsiv.zip`);
+
+    } catch (error) {
+        console.error("Zip Hatası:", error);
+        alert("Arşiv oluşturulurken bir hata oluştu.");
+    } finally {
+        setIsDownloading(false);
+    }
+  };
+
 
   if (loading) return <div className="h-screen flex items-center justify-center"><Loader2 className="animate-spin text-indigo-600"/></div>;
 
@@ -187,8 +236,14 @@ export default function Dashboard() {
                     <button className="flex items-center justify-center gap-2 bg-gray-50 hover:bg-gray-100 py-2.5 rounded-lg text-sm font-medium transition text-gray-700 border border-gray-200">
                         <Share2 size={16} /> Link
                     </button>
-                    <button className="flex items-center justify-center gap-2 bg-gray-50 hover:bg-gray-100 py-2.5 rounded-lg text-sm font-medium transition text-gray-700 border border-gray-200">
-                        <Download size={16} /> İndir
+                    {/* İNDİR BUTONU (GÜNCELLENDİ) */}
+                    <button 
+                        onClick={handleDownloadZip}
+                        disabled={isDownloading || photos.length === 0}
+                        className="flex items-center justify-center gap-2 bg-gray-50 hover:bg-gray-100 py-2.5 rounded-lg text-sm font-medium transition text-gray-700 border border-gray-200 disabled:opacity-50 disabled:cursor-wait"
+                    >
+                        {isDownloading ? <Loader2 size={16} className="animate-spin" /> : <Download size={16} />}
+                        {isDownloading ? "Hazırlanıyor..." : "İndir"}
                     </button>
                 </div>
             </div>
@@ -214,7 +269,7 @@ export default function Dashboard() {
             </div>
         </section>
 
-        {/* SAĞ BLOK: FOTOĞRAF AKIŞI (YENİLENMİŞ) */}
+        {/* SAĞ BLOK: FOTOĞRAF AKIŞI */}
         <section className="lg:col-span-2">
             <div className="bg-white rounded-xl border border-gray-200 shadow-sm h-full flex flex-col">
                 <div className="p-4 border-b border-gray-100 flex items-center justify-between sticky top-0 bg-white z-10 rounded-t-xl">
@@ -235,7 +290,6 @@ export default function Dashboard() {
                             {photos.map((photo) => (
                                 <div 
                                     key={photo.id} 
-                                    // TIKLAYINCA LIGHTBOX AÇILSIN
                                     onClick={() => setSelectedPhoto(photo)}
                                     className="group relative aspect-square bg-gray-100 rounded-lg overflow-hidden shadow-sm hover:shadow-md transition-all cursor-zoom-in"
                                 >
@@ -250,7 +304,7 @@ export default function Dashboard() {
                                         <img src={photo.url} loading="lazy" className="w-full h-full object-cover" />
                                     )}
 
-                                    {/* 1. GİZLİLİK İKONU */}
+                                    {/* Gizlilik İkonu */}
                                     <div className="absolute top-2 left-2">
                                         {!photo.isPublic && (
                                             <span className="bg-black/60 backdrop-blur text-white text-[10px] px-1.5 py-0.5 rounded flex items-center gap-1">
@@ -259,11 +313,10 @@ export default function Dashboard() {
                                         )}
                                     </div>
 
-                                    {/* 2. SİLME BUTONU (SAĞ ÜST KÖŞE - GÜVENLİ YER) */}
-                                    {/* Sadece mouse üzerine gelince görünür (group-hover) */}
+                                    {/* Silme Butonu */}
                                     <button 
                                         onClick={(e) => {
-                                            e.stopPropagation(); // Tıklayınca lightbox açılmasını engelle
+                                            e.stopPropagation(); 
                                             handleDeletePhoto(photo.id);
                                         }}
                                         className="absolute top-2 right-2 bg-white/90 text-gray-400 hover:text-red-500 p-1.5 rounded-full opacity-0 group-hover:opacity-100 transition-all hover:bg-red-50 hover:scale-105 z-10 shadow-sm"
@@ -272,7 +325,7 @@ export default function Dashboard() {
                                         <Trash2 size={16} />
                                     </button>
 
-                                    {/* 3. İSİM ETİKETİ (ALTTA) */}
+                                    {/* İsim Etiketi */}
                                     <div className="absolute bottom-0 left-0 right-0 p-2 bg-gradient-to-t from-black/60 to-transparent pt-6 opacity-0 group-hover:opacity-100 transition-opacity">
                                         <p className="text-white text-xs font-medium truncate">{photo.guestName}</p>
                                     </div>
@@ -286,16 +339,12 @@ export default function Dashboard() {
 
       </main>
 
-      {/* --- LIGHTBOX (MODAL) --- */}
+      {/* LIGHTBOX */}
       {selectedPhoto && (
         <div className="fixed inset-0 z-50 bg-black/95 backdrop-blur-md flex items-center justify-center p-4 animate-in fade-in duration-200" onClick={() => setSelectedPhoto(null)}>
-            
-            {/* KAPAT BUTONU */}
             <button className="absolute top-4 right-4 text-white/50 hover:text-white p-2 transition-colors z-50">
                 <X size={32} />
             </button>
-
-            {/* SİLME BUTONU (BÜYÜK MODDA) */}
             <button 
                 onClick={(e) => {
                     e.stopPropagation();
@@ -305,8 +354,6 @@ export default function Dashboard() {
             >
                 <Trash2 size={18} /> <span className="text-sm font-medium">Sil</span>
             </button>
-
-            {/* GÖRSEL / VİDEO */}
             <div className="relative max-w-5xl max-h-[85vh] w-full flex items-center justify-center" onClick={(e) => e.stopPropagation()}>
                 {selectedPhoto.type === 'video' ? (
                     <video src={selectedPhoto.url} className="max-w-full max-h-[85vh] rounded shadow-2xl" controls autoPlay />
@@ -314,8 +361,6 @@ export default function Dashboard() {
                     <img src={selectedPhoto.url} className="max-w-full max-h-[85vh] object-contain rounded shadow-2xl" />
                 )}
             </div>
-
-            {/* BİLGİ ALANI */}
             <div className="absolute bottom-8 text-center pointer-events-none">
                 <h3 className="text-white text-lg font-bold">{selectedPhoto.guestName}</h3>
                 <p className="text-white/40 text-sm mt-1">
