@@ -2,265 +2,331 @@
 import React, { useState, useEffect } from 'react';
 import { 
   Share2, Download, Trash2, MonitorPlay, Settings, 
-  Camera, MoreVertical, Users, Loader2, Plus 
+  Camera, Users, Loader2, Plus, Lock, X, Play, Maximize2 
 } from 'lucide-react';
 import QRCode from "react-qr-code"; 
 import { onAuthStateChanged } from "firebase/auth";
 import { 
   collection, query, where, getDocs, 
-  addDoc, serverTimestamp 
+  addDoc, serverTimestamp, onSnapshot, orderBy, doc, deleteDoc 
 } from "firebase/firestore";
 import { useRouter } from 'next/navigation';
-
-// DÜZELTME BURADA: 
-// Firebase'i "getApp" ile çağırmak yerine, senin zaten kurduğun 
-// merkezi dosyadan (lib/firebase) import ediyoruz.
 import { auth, db } from "@/lib/firebase"; 
 
 export default function Dashboard() {
   const router = useRouter();
   
-  // --- STATE YÖNETİMİ ---
+  // --- STATE ---
   const [user, setUser] = useState<any>(null);
   const [loading, setLoading] = useState(true);
-  const [eventData, setEventData] = useState<any>(null); // Mevcut etkinlik verisi
-  const [photos, setPhotos] = useState<any[]>([]); // Fotoğraflar
+  const [eventData, setEventData] = useState<any>(null);
+  const [photos, setPhotos] = useState<any[]>([]);
+  
+  // Lightbox State (Seçili Fotoğraf)
+  const [selectedPhoto, setSelectedPhoto] = useState<any>(null);
 
-  // Yeni Etkinlik Formu State'leri
+  // Form State
   const [newEventName, setNewEventName] = useState("");
-  const [newEventType, setNewEventType] = useState("wedding"); // Varsayılan: Düğün
+  const [newEventType, setNewEventType] = useState("wedding");
   const [isCreating, setIsCreating] = useState(false);
 
-  // 1. Kullanıcıyı ve Etkinliğini Kontrol Et
+  // 1. KULLANICI VE ETKİNLİK KONTROLÜ
   useEffect(() => {
-    // auth nesnesini artık yukarıdan import ettik, direkt kullanabiliriz.
-    const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
+    const unsubscribeAuth = onAuthStateChanged(auth, async (currentUser) => {
       if (currentUser) {
         setUser(currentUser);
-        // Kullanıcının etkinliği var mı veritabanından sor
+        
         const q = query(collection(db, "events"), where("ownerId", "==", currentUser.uid));
         
         try {
             const querySnapshot = await getDocs(q);
-            
             if (!querySnapshot.empty) {
-            // Etkinliği varsa state'e at (İlk etkinliği alıyoruz şimdilik)
-            const docData = querySnapshot.docs[0].data();
-            setEventData({ id: querySnapshot.docs[0].id, ...docData });
+                const docData = querySnapshot.docs[0].data();
+                const eventId = querySnapshot.docs[0].id;
+                setEventData({ id: eventId, ...docData });
+
+                const mediaQuery = query(
+                    collection(db, "media"), 
+                    where("eventId", "==", eventId), 
+                    orderBy("createdAt", "desc")
+                );
+
+                onSnapshot(mediaQuery, (snapshot) => {
+                    const fetchedPhotos = snapshot.docs.map(doc => ({
+                        id: doc.id,
+                        ...doc.data()
+                    }));
+                    setPhotos(fetchedPhotos);
+                });
             }
         } catch (error) {
-            console.error("Veri çekme hatası:", error);
+            console.error("Veri hatası:", error);
         }
       } else {
-        // Giriş yapmamışsa login'e at
         router.push("/login");
       }
       setLoading(false);
     });
-    return () => unsubscribe();
+
+    return () => unsubscribeAuth();
   }, [router]);
 
-  // 2. Yeni Etkinlik Oluşturma Fonksiyonu
+  // YENİ ETKİNLİK OLUŞTURMA
   const handleCreateEvent = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newEventName) return;
     setIsCreating(true);
 
     try {
-      // Proje dokümanına uygun yeni veri modeli + EventType
       const newEvent = {
         eventName: newEventName,
-        eventType: newEventType, // Düğün, Nişan vb. seçimi
+        eventType: newEventType,
         ownerId: user.uid,
-        tier: "free", 
+        tier: "free",
         createdAt: serverTimestamp(),
-        // URL dostu slug (örn: ali-ve-ayse)
-        slug: newEventName.toLowerCase().replace(/ /g, "-").replace(/[^\w-]+/g, "") 
+        slug: newEventName.toLowerCase().replace(/ /g, "-").replace(/[^\w-]+/g, "")
       };
 
       const docRef = await addDoc(collection(db, "events"), newEvent);
-      
-      // State'i güncelle ki ekran değişsin
       setEventData({ id: docRef.id, ...newEvent });
-      
     } catch (error) {
-      console.error("Etkinlik oluşturulurken hata:", error);
-      alert("Bir hata oluştu: " + error);
+      console.error(error);
+      alert("Hata oluştu.");
     } finally {
       setIsCreating(false);
     }
   };
 
-  // --- EKRAN 1: YÜKLENİYOR ---
-  if (loading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-gray-50">
-        <Loader2 className="animate-spin text-indigo-600" size={48} />
-      </div>
-    );
+  // FOTOĞRAF SİLME
+  const handleDeletePhoto = async (photoId: string) => {
+      if(!confirm("Bu fotoğrafı silmek istediğine emin misin?")) return;
+      
+      try {
+          await deleteDoc(doc(db, "media", photoId));
+          // Eğer lightbox açıksa kapat
+          if (selectedPhoto?.id === photoId) setSelectedPhoto(null);
+      } catch (error) {
+          console.error("Silme hatası:", error);
+          alert("Silinemedi.");
+      }
   }
 
-  // --- EKRAN 2: ETKİNLİK YOKSA (OLUŞTURMA FORMU) ---
+  if (loading) return <div className="h-screen flex items-center justify-center"><Loader2 className="animate-spin text-indigo-600"/></div>;
+
+  // DURUM A: ETKİNLİK OLUŞTURMA
   if (!eventData) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-gray-50 p-4">
         <div className="max-w-md w-full bg-white rounded-2xl shadow-xl p-8">
-          <div className="text-center mb-6">
-            <div className="bg-indigo-100 w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4">
-              <Plus className="text-indigo-600" size={32} />
-            </div>
-            <h1 className="text-2xl font-bold text-gray-900">İlk Etkinliğini Oluştur</h1>
-            <p className="text-gray-500 mt-2">Düğün, nişan veya partin için dijital bir arşiv başlat.</p>
-          </div>
-
-          <form onSubmit={handleCreateEvent} className="space-y-4">
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Etkinlik Adı</label>
-              <input 
-                type="text" 
-                placeholder="Örn: Berivan & Ali" 
-                value={newEventName}
-                onChange={(e) => setNewEventName(e.target.value)}
-                className="w-full p-3 border border-gray-300 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:outline-none text-gray-900"
-                required
-              />
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Etkinlik Türü</label>
-              <div className="relative">
+            <h1 className="text-2xl font-bold mb-6 text-center text-gray-900">Etkinlik Oluştur</h1>
+            <form onSubmit={handleCreateEvent} className="space-y-4">
+                <input 
+                    type="text" placeholder="Etkinlik Adı (Örn: Ayşe & Ali)" 
+                    className="w-full p-3 border rounded-xl"
+                    value={newEventName} onChange={e => setNewEventName(e.target.value)} required 
+                />
                 <select 
-                    value={newEventType}
-                    onChange={(e) => setNewEventType(e.target.value)}
-                    className="w-full p-3 border border-gray-300 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:outline-none bg-white text-gray-900 appearance-none"
+                    className="w-full p-3 border rounded-xl bg-white"
+                    value={newEventType} onChange={e => setNewEventType(e.target.value)}
                 >
                     <option value="wedding">💍 Düğün</option>
-                    <option value="engagement">💍 Nişan</option>
-                    <option value="henna">💃 Kına Gecesi</option>
                     <option value="birthday">🎂 Doğum Günü</option>
                     <option value="corporate">💼 Kurumsal</option>
-                    <option value="other">🎉 Diğer</option>
                 </select>
-                {/* Ok ikonu */}
-                <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center px-2 text-gray-700">
-                    <svg className="fill-current h-4 w-4" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20"><path d="M9.293 12.95l.707.707L15.657 8l-1.414-1.414L10 10.828 5.757 6.586 4.343 8z"/></svg>
-                </div>
-              </div>
-            </div>
-
-            <button 
-              type="submit" 
-              disabled={isCreating}
-              className="w-full bg-indigo-600 text-white py-3 rounded-xl font-bold hover:bg-indigo-700 transition disabled:opacity-50 flex items-center justify-center gap-2"
-            >
-              {isCreating ? <Loader2 className="animate-spin" /> : "Başla"}
-            </button>
-          </form>
+                <button disabled={isCreating} className="w-full bg-indigo-600 text-white py-3 rounded-xl font-bold">
+                    {isCreating ? "Oluşturuluyor..." : "Başla"}
+                </button>
+            </form>
         </div>
       </div>
     );
   }
 
-  // --- EKRAN 3: ETKİNLİK VARSA (DASHBOARD) ---
+  // DURUM B: DASHBOARD
   return (
     <div className="min-h-screen bg-gray-50 text-gray-800 pb-20">
       
       {/* HEADER */}
-      <header className="bg-white border-b border-gray-200 sticky top-0 z-30 px-4 py-3 flex items-center justify-between shadow-sm">
-        <div className="flex flex-col">
-          <span className="text-[10px] font-bold text-indigo-600 uppercase tracking-wider bg-indigo-50 px-2 py-0.5 rounded-full w-fit mb-0.5">
+      <header className="bg-white border-b border-gray-200 sticky top-0 z-30 px-6 py-4 flex items-center justify-between shadow-sm">
+        <div>
+          <span className="text-[10px] font-bold text-indigo-600 uppercase tracking-wider bg-indigo-50 px-2 py-0.5 rounded-full">
             {eventData.eventType === 'wedding' ? 'DÜĞÜN' : eventData.eventType?.toUpperCase()}
           </span>
-          <h1 className="text-lg font-bold leading-none text-gray-900 truncate max-w-[200px]">
-            {eventData.eventName}
-          </h1>
+          <h1 className="text-xl font-bold text-gray-900 mt-1">{eventData.eventName}</h1>
         </div>
-        <div className="flex items-center gap-2">
-            <span className={`px-2 py-1 rounded text-xs font-bold ${eventData.tier === 'ultimate' ? 'bg-gradient-to-r from-amber-400 to-orange-500 text-white' : 'bg-gray-200 text-gray-600'}`}>
+        <div className="flex items-center gap-3">
+            <span className={`text-xs font-bold px-2 py-0.5 rounded ${eventData.tier === 'ultimate' ? 'bg-orange-100 text-orange-600' : 'bg-gray-100 text-gray-600'}`}>
                 {eventData.tier?.toUpperCase()}
             </span>
-            <button className="p-2 text-gray-500 hover:bg-gray-100 rounded-full">
-                <Settings size={20} />
-            </button>
+            <button className="p-2 hover:bg-gray-100 rounded-full text-gray-600"><Settings size={20}/></button>
         </div>
       </header>
 
       <main className="max-w-7xl mx-auto p-4 md:p-6 grid grid-cols-1 lg:grid-cols-3 gap-6">
 
-        {/* SOL BLOK: İSTATİSTİK & QR */}
+        {/* SOL BLOK */}
         <section className="space-y-4">
-            <div className="bg-white p-4 rounded-xl border border-gray-200 shadow-sm flex items-center justify-between">
+            <div className="bg-white p-5 rounded-xl border border-gray-200 shadow-sm flex items-center justify-between">
                 <div className="flex items-center gap-3">
-                    <div className="bg-green-100 p-2 rounded-full text-green-600"><Users size={20} /></div>
-                    <div>
-                        <p className="text-sm text-gray-500">Misafir</p>
-                        <p className="text-xl font-bold">0</p>
-                    </div>
+                    <div className="bg-green-100 p-2.5 rounded-full text-green-600"><Users size={20} /></div>
+                    <div><p className="text-sm text-gray-500">Misafir</p><p className="text-2xl font-bold">--</p></div>
                 </div>
-                <div className="h-8 w-px bg-gray-200"></div>
+                <div className="h-10 w-px bg-gray-100"></div>
                 <div className="flex items-center gap-3">
-                    <div className="bg-indigo-100 p-2 rounded-full text-indigo-600"><Camera size={20} /></div>
-                    <div>
-                        <p className="text-sm text-gray-500">Fotoğraf</p>
-                        <p className="text-xl font-bold">{photos.length}</p>
-                    </div>
+                    <div className="bg-indigo-100 p-2.5 rounded-full text-indigo-600"><Camera size={20} /></div>
+                    <div><p className="text-sm text-gray-500">Fotoğraf</p><p className="text-2xl font-bold">{photos.length}</p></div>
                 </div>
             </div>
 
             <div className="bg-white p-6 rounded-xl border border-gray-200 shadow-sm text-center">
                 <h3 className="font-semibold text-gray-800 mb-4">Davet QR Kodu</h3>
-                <div className="bg-white p-2 border-2 border-indigo-100 rounded-lg inline-block mb-4">
-                    <div className="h-40 w-40 mx-auto bg-gray-100 flex items-center justify-center relative">
-                        {/* QR KODU ARTIK GERÇEK EVENT ID İLE ÇALIŞIYOR */}
-                        <QRCode
-                            value={`https://memoria.app/e/${eventData.id}`} 
-                            size={160}
-                            style={{ height: "auto", maxWidth: "100%", width: "100%" }}
-                        />
-                    </div>
+                <div className="bg-white p-3 border-2 border-dashed border-indigo-200 rounded-xl inline-block mb-4">
+                    <QRCode value={`https://memoria.app/e/${eventData.id}`} size={140} />
                 </div>
                 <div className="grid grid-cols-2 gap-2">
-                    <button className="flex items-center justify-center gap-2 bg-gray-100 hover:bg-gray-200 py-2.5 rounded-lg text-sm font-medium transition">
+                    <button className="flex items-center justify-center gap-2 bg-gray-50 hover:bg-gray-100 py-2.5 rounded-lg text-sm font-medium transition text-gray-700 border border-gray-200">
                         <Share2 size={16} /> Link
                     </button>
-                    <button className="flex items-center justify-center gap-2 bg-gray-100 hover:bg-gray-200 py-2.5 rounded-lg text-sm font-medium transition">
+                    <button className="flex items-center justify-center gap-2 bg-gray-50 hover:bg-gray-100 py-2.5 rounded-lg text-sm font-medium transition text-gray-700 border border-gray-200">
                         <Download size={16} /> İndir
                     </button>
                 </div>
             </div>
 
-             {/* Canlı Duvar Butonu */}
-             <div className={`p-5 rounded-xl border ${eventData.tier === 'ultimate' ? 'bg-indigo-600 border-indigo-600 text-white' : 'bg-gray-100 border-gray-200 text-gray-400'}`}>
-                <div className="flex items-start justify-between mb-3">
+             <div className={`p-5 rounded-xl border transition-all ${eventData.tier === 'ultimate' ? 'bg-gradient-to-br from-indigo-600 to-violet-700 text-white shadow-lg shadow-indigo-200' : 'bg-gray-50 border-gray-200'}`}>
+                <div className="flex items-start justify-between mb-4">
                     <div>
-                        <h3 className="font-bold flex items-center gap-2">
-                            <MonitorPlay size={20} /> Canlı Duvar
+                        <h3 className="font-bold flex items-center gap-2 text-lg">
+                            <MonitorPlay size={22} /> Canlı Duvar
                         </h3>
-                        <p className={`text-xs mt-1 ${eventData.tier === 'ultimate' ? 'text-indigo-200' : 'text-gray-500'}`}>
-                           TV modu için paket.
+                        <p className={`text-xs mt-1 leading-relaxed ${eventData.tier === 'ultimate' ? 'text-indigo-100' : 'text-gray-500'}`}>
+                           TV modu.
                         </p>
                     </div>
-                    {eventData.tier !== 'ultimate' && <i className="fa-solid fa-lock text-gray-400"></i>}
+                    {eventData.tier !== 'ultimate' && <Lock className="text-gray-400" size={18} />}
                 </div>
-                <button disabled={eventData.tier !== 'ultimate'} className="w-full py-2 bg-white/20 rounded text-sm font-bold">
-                   Yönet
+                <button 
+                    disabled={eventData.tier !== 'ultimate'} 
+                    className={`w-full py-3 rounded-lg text-sm font-bold transition-all ${eventData.tier === 'ultimate' ? 'bg-white text-indigo-600 hover:bg-indigo-50' : 'bg-gray-200 text-gray-400 cursor-not-allowed'}`}
+                >
+                   {eventData.tier === 'ultimate' ? 'Yayını Başlat' : 'Paketi Yükselt'}
                 </button>
             </div>
         </section>
 
-        {/* SAĞ BLOK: FOTOĞRAFLAR */}
+        {/* SAĞ BLOK: FOTOĞRAF AKIŞI (YENİLENMİŞ) */}
         <section className="lg:col-span-2">
-            <div className="bg-white rounded-xl border border-gray-200 shadow-sm min-h-[500px] flex items-center justify-center">
-                <div className="text-center">
-                     <div className="bg-gray-50 p-4 rounded-full mb-3 inline-block">
-                        <Camera size={32} className="text-gray-300" />
-                    </div>
-                    <p className="text-gray-500">Henüz fotoğraf yok.</p>
+            <div className="bg-white rounded-xl border border-gray-200 shadow-sm h-full flex flex-col">
+                <div className="p-4 border-b border-gray-100 flex items-center justify-between sticky top-0 bg-white z-10 rounded-t-xl">
+                    <h3 className="font-semibold text-gray-800 flex items-center gap-2">
+                        <Camera size={18} className="text-gray-400"/> Fotoğraf Akışı
+                    </h3>
+                    <span className="text-xs bg-gray-100 text-gray-600 px-2 py-1 rounded-md">{photos.length} Medya</span>
+                </div>
+
+                <div className="p-4 flex-grow">
+                    {photos.length === 0 ? (
+                        <div className="h-64 flex flex-col items-center justify-center text-center opacity-50">
+                            <Camera size={48} className="text-gray-300 mb-3" />
+                            <p className="text-gray-500 font-medium">Henüz fotoğraf yok</p>
+                        </div>
+                    ) : (
+                        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
+                            {photos.map((photo) => (
+                                <div 
+                                    key={photo.id} 
+                                    // TIKLAYINCA LIGHTBOX AÇILSIN
+                                    onClick={() => setSelectedPhoto(photo)}
+                                    className="group relative aspect-square bg-gray-100 rounded-lg overflow-hidden shadow-sm hover:shadow-md transition-all cursor-zoom-in"
+                                >
+                                    {photo.type === 'video' ? (
+                                        <div className="w-full h-full relative">
+                                            <video src={photo.url} className="w-full h-full object-cover" />
+                                            <div className="absolute inset-0 flex items-center justify-center bg-black/20">
+                                                <Play size={24} className="text-white opacity-80" />
+                                            </div>
+                                        </div>
+                                    ) : (
+                                        <img src={photo.url} loading="lazy" className="w-full h-full object-cover" />
+                                    )}
+
+                                    {/* 1. GİZLİLİK İKONU */}
+                                    <div className="absolute top-2 left-2">
+                                        {!photo.isPublic && (
+                                            <span className="bg-black/60 backdrop-blur text-white text-[10px] px-1.5 py-0.5 rounded flex items-center gap-1">
+                                                <Lock size={10} /> Gizli
+                                            </span>
+                                        )}
+                                    </div>
+
+                                    {/* 2. SİLME BUTONU (SAĞ ÜST KÖŞE - GÜVENLİ YER) */}
+                                    {/* Sadece mouse üzerine gelince görünür (group-hover) */}
+                                    <button 
+                                        onClick={(e) => {
+                                            e.stopPropagation(); // Tıklayınca lightbox açılmasını engelle
+                                            handleDeletePhoto(photo.id);
+                                        }}
+                                        className="absolute top-2 right-2 bg-white/90 text-gray-400 hover:text-red-500 p-1.5 rounded-full opacity-0 group-hover:opacity-100 transition-all hover:bg-red-50 hover:scale-105 z-10 shadow-sm"
+                                        title="Sil"
+                                    >
+                                        <Trash2 size={16} />
+                                    </button>
+
+                                    {/* 3. İSİM ETİKETİ (ALTTA) */}
+                                    <div className="absolute bottom-0 left-0 right-0 p-2 bg-gradient-to-t from-black/60 to-transparent pt-6 opacity-0 group-hover:opacity-100 transition-opacity">
+                                        <p className="text-white text-xs font-medium truncate">{photo.guestName}</p>
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                    )}
                 </div>
             </div>
         </section>
 
       </main>
+
+      {/* --- LIGHTBOX (MODAL) --- */}
+      {selectedPhoto && (
+        <div className="fixed inset-0 z-50 bg-black/95 backdrop-blur-md flex items-center justify-center p-4 animate-in fade-in duration-200" onClick={() => setSelectedPhoto(null)}>
+            
+            {/* KAPAT BUTONU */}
+            <button className="absolute top-4 right-4 text-white/50 hover:text-white p-2 transition-colors z-50">
+                <X size={32} />
+            </button>
+
+            {/* SİLME BUTONU (BÜYÜK MODDA) */}
+            <button 
+                onClick={(e) => {
+                    e.stopPropagation();
+                    handleDeletePhoto(selectedPhoto.id);
+                }}
+                className="absolute top-4 left-4 flex items-center gap-2 bg-red-500/10 text-red-400 hover:bg-red-600 hover:text-white px-4 py-2 rounded-full transition-all border border-red-500/20 z-50"
+            >
+                <Trash2 size={18} /> <span className="text-sm font-medium">Sil</span>
+            </button>
+
+            {/* GÖRSEL / VİDEO */}
+            <div className="relative max-w-5xl max-h-[85vh] w-full flex items-center justify-center" onClick={(e) => e.stopPropagation()}>
+                {selectedPhoto.type === 'video' ? (
+                    <video src={selectedPhoto.url} className="max-w-full max-h-[85vh] rounded shadow-2xl" controls autoPlay />
+                ) : (
+                    <img src={selectedPhoto.url} className="max-w-full max-h-[85vh] object-contain rounded shadow-2xl" />
+                )}
+            </div>
+
+            {/* BİLGİ ALANI */}
+            <div className="absolute bottom-8 text-center pointer-events-none">
+                <h3 className="text-white text-lg font-bold">{selectedPhoto.guestName}</h3>
+                <p className="text-white/40 text-sm mt-1">
+                    {selectedPhoto.createdAt?.seconds 
+                        ? new Date(selectedPhoto.createdAt.seconds * 1000).toLocaleString('tr-TR') 
+                        : "Tarih yok"}
+                </p>
+            </div>
+        </div>
+      )}
+
     </div>
   );
 }
