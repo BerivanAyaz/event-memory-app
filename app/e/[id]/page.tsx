@@ -19,7 +19,7 @@ import {
   onSnapshot 
 } from "firebase/firestore";
 import { ref, uploadBytesResumable, getDownloadURL } from "firebase/storage";
-import { Loader2, Camera, Image as ImageIcon, Video, Lock, Globe, Trash2, User, Heart, X, AlertCircle } from "lucide-react";
+import { Loader2, Camera, Image as ImageIcon, Video, Lock, Globe, Trash2, User, Heart, X, AlertCircle, MessageSquare, Send } from "lucide-react";
 
 // --- TİP TANIMLAMALARI ---
 interface MediaItem {
@@ -32,6 +32,14 @@ interface MediaItem {
   isPublic: boolean;
   likeCount?: number; 
   likes?: string[];   
+}
+
+interface MessageItem {
+  id: string;
+  text: string;
+  guestName: string;
+  createdAt: any;
+  deviceId: string;
 }
 
 export default function EventPage({ params }: { params: Promise<{ id: string }> }) {
@@ -49,21 +57,26 @@ export default function EventPage({ params }: { params: Promise<{ id: string }> 
   const [showKvkkModal, setShowKvkkModal] = useState(false);
 
   const [isLoaded, setIsLoaded] = useState(false);
-  const [activeTab, setActiveTab] = useState<"feed" | "mine">("feed");
+  const [activeTab, setActiveTab] = useState<"feed" | "mine" | "guestbook">("feed");
   
   const [feedMedia, setFeedMedia] = useState<MediaItem[]>([]);
   const [myMedia, setMyMedia] = useState<MediaItem[]>([]);
+  
+  const [messages, setMessages] = useState<MessageItem[]>([]);
+  const [newMessage, setNewMessage] = useState("");
+  const [isSendingMessage, setIsSendingMessage] = useState(false);
 
   const [isUploadPublic, setIsUploadPublic] = useState(true);
   const [selectedMedia, setSelectedMedia] = useState<MediaItem | null>(null);
 
-  // Yükleme Durumları
   const [isUploading, setIsUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0); 
   const [currentFileName, setCurrentFileName] = useState(""); 
   
-  // Hata Mesajı State'i
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  
+  // YENİ: Silme Onayı İçin State
+  const [messageToDelete, setMessageToDelete] = useState<string | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -115,6 +128,12 @@ export default function EventPage({ params }: { params: Promise<{ id: string }> 
       orderBy("createdAt", "desc")
     );
 
+    const qMessages = query(
+        collection(db, "messages"),
+        where("eventId", "==", eventId),
+        orderBy("createdAt", "desc")
+    );
+
     const unsubFeed = onSnapshot(qFeed, (snapshot) => {
       setFeedMedia(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as MediaItem)));
     });
@@ -123,9 +142,14 @@ export default function EventPage({ params }: { params: Promise<{ id: string }> 
       setMyMedia(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as MediaItem)));
     });
 
+    const unsubMessages = onSnapshot(qMessages, (snapshot) => {
+        setMessages(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as MessageItem)));
+    });
+
     return () => {
       unsubFeed();
       unsubMine();
+      unsubMessages();
     };
   }, [eventId, deviceId]);
 
@@ -147,6 +171,23 @@ export default function EventPage({ params }: { params: Promise<{ id: string }> 
     }
   };
 
+  // YENİ: Silme İşlemini Başlat (Modalı Aç)
+  const confirmDeleteMessage = (msgId: string) => {
+      setMessageToDelete(msgId);
+  };
+
+  // YENİ: Gerçekten Sil (Modalda 'Evet' denirse)
+  const executeDeleteMessage = async () => {
+      if (!messageToDelete) return;
+      try {
+          await deleteDoc(doc(db, "messages", messageToDelete));
+          setMessageToDelete(null); // Modalı kapat
+      } catch (error) {
+          console.error("Silme hatası:", error);
+          alert("Silinemedi.");
+      }
+  };
+
   const handleLike = async (e: React.MouseEvent, item: MediaItem) => {
     e.stopPropagation(); 
     if (!deviceId) return;
@@ -163,7 +204,28 @@ export default function EventPage({ params }: { params: Promise<{ id: string }> 
     }
   };
 
-  // --- GELİŞMİŞ DOSYA YÜKLEME ---
+  const handleSendMessage = async (e: React.FormEvent) => {
+      e.preventDefault();
+      if (!newMessage.trim()) return;
+      
+      setIsSendingMessage(true);
+      try {
+          await addDoc(collection(db, "messages"), {
+              eventId,
+              guestName,
+              deviceId,
+              text: newMessage.trim(),
+              createdAt: serverTimestamp()
+          });
+          setNewMessage(""); 
+      } catch (error) {
+          console.error("Mesaj hatası:", error);
+          alert("Mesaj gönderilemedi.");
+      } finally {
+          setIsSendingMessage(false);
+      }
+  };
+
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     if (!e.target.files || e.target.files.length === 0) return;
     const files = Array.from(e.target.files);
@@ -234,7 +296,6 @@ export default function EventPage({ params }: { params: Promise<{ id: string }> 
     if (fileInputRef.current) fileInputRef.current.value = "";
   };
 
-  // --- YARDIMCI: BEĞENİ BUTONU ---
   const LikeButton = ({ item, isOverlay = false }: { item: MediaItem, isOverlay?: boolean }) => {
     const isLiked = item.likes?.includes(deviceId);
     return (
@@ -312,68 +373,149 @@ export default function EventPage({ params }: { params: Promise<{ id: string }> 
           <button onClick={() => setActiveTab("feed")} className={`flex-1 py-3 text-sm font-bold text-center border-b-2 transition-colors flex items-center justify-center gap-2 ${activeTab === "feed" ? "border-indigo-600 text-indigo-600" : "border-transparent text-gray-400"}`}>
             <Globe size={16} /> Anı Akışı
           </button>
+          <button onClick={() => setActiveTab("guestbook")} className={`flex-1 py-3 text-sm font-bold text-center border-b-2 transition-colors flex items-center justify-center gap-2 ${activeTab === "guestbook" ? "border-indigo-600 text-indigo-600" : "border-transparent text-gray-400"}`}>
+            <MessageSquare size={16} /> Defter
+          </button>
           <button onClick={() => setActiveTab("mine")} className={`flex-1 py-3 text-sm font-bold text-center border-b-2 transition-colors flex items-center justify-center gap-2 ${activeTab === "mine" ? "border-indigo-600 text-indigo-600" : "border-transparent text-gray-400"}`}>
             <User size={16} /> Benimkiler
           </button>
         </div>
       </div>
 
-      {/* GALERİ */}
+      {/* İÇERİK */}
       <div className="px-2 py-4 max-w-7xl mx-auto">
-        {displayList.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-20 text-center opacity-60">
-            {activeTab === 'feed' ? <ImageIcon size={48} className="text-gray-300 mb-2"/> : <Camera size={48} className="text-gray-300 mb-2"/>}
-            <p className="text-gray-500 font-medium">{activeTab === "feed" ? "Henüz fotoğraf yok." : "Henüz bir yüklemen yok."}</p>
-          </div>
-        ) : (
-          <div className="columns-2 gap-2 space-y-2">
-            {displayList.map((item) => (
-              <div key={item.id} onClick={() => setSelectedMedia(item)} className="break-inside-avoid relative group cursor-pointer rounded-lg overflow-hidden bg-gray-200 shadow-sm hover:shadow-md transition-all">
-                {item.type === 'video' ? (
-                   <div className="relative group-hover:scale-105 transition-transform duration-500">
-                     {/* Thumbnail */}
-                     <video 
-                        src={item.url + "#t=0.5"} 
-                        className="w-full h-auto object-cover pointer-events-none opacity-90 group-hover:opacity-100 transition-opacity" 
-                        preload="metadata" 
-                     />
-                     
-                     {/* Ortadaki Play Butonu - RESPONSIVE YAPILDI */}
-                     <div className="absolute inset-0 flex items-center justify-center">
-                        <div className="bg-black/30 group-hover:bg-black/50 backdrop-blur-sm p-3 md:p-5 rounded-full border border-white/30 shadow-lg transition-all">
-                            <div className="bg-white rounded-full p-1 md:p-2">
-                                {/* İkon Boyutu: Mobilde w-4 (16px), Masaüstünde w-8 (32px) */}
-                                <Video className="w-4 h-4 md:w-8 md:h-8 text-black fill-black" />
+        
+        {/* DURUM 1: GALERİ */}
+        {activeTab !== 'guestbook' && (
+            <>
+                {displayList.length === 0 ? (
+                <div className="flex flex-col items-center justify-center py-20 text-center opacity-60">
+                    {activeTab === 'feed' ? <ImageIcon size={48} className="text-gray-300 mb-2"/> : <Camera size={48} className="text-gray-300 mb-2"/>}
+                    <p className="text-gray-500 font-medium">{activeTab === "feed" ? "Henüz fotoğraf yok." : "Henüz bir yüklemen yok."}</p>
+                </div>
+                ) : (
+                <div className="columns-2 gap-2 space-y-2">
+                    {displayList.map((item) => (
+                    <div key={item.id} onClick={() => setSelectedMedia(item)} className="break-inside-avoid relative group cursor-pointer rounded-lg overflow-hidden bg-gray-200 shadow-sm hover:shadow-md transition-all">
+                        {item.type === 'video' ? (
+                        <div className="relative group-hover:scale-105 transition-transform duration-500">
+                            <video 
+                                src={item.url + "#t=0.5"} 
+                                className="w-full h-auto object-cover pointer-events-none opacity-90 group-hover:opacity-100 transition-opacity" 
+                                preload="metadata" 
+                            />
+                            <div className="absolute inset-0 flex items-center justify-center">
+                                <div className="bg-black/30 group-hover:bg-black/50 backdrop-blur-sm p-3 md:p-5 rounded-full border border-white/30 shadow-lg transition-all">
+                                    <div className="bg-white rounded-full p-1 md:p-2">
+                                        <Video className="w-4 h-4 md:w-8 md:h-8 text-black fill-black" />
+                                    </div>
+                                </div>
                             </div>
                         </div>
-                     </div>
-                   </div>
-                ) : (
-                  <img src={item.url} alt="Memory" className="w-full h-auto object-cover" loading="lazy" />
-                )}
-                
-                {/* Kalp İkonu */}
-                <div className="absolute top-2 right-2" onClick={(e) => e.stopPropagation()}>
-                    <LikeButton item={item} isOverlay={true} />
-                </div>
+                        ) : (
+                        <img src={item.url} alt="Memory" className="w-full h-auto object-cover" loading="lazy" />
+                        )}
+                        
+                        <div className="absolute top-2 right-2" onClick={(e) => e.stopPropagation()}>
+                            <LikeButton item={item} isOverlay={true} />
+                        </div>
 
-                {/* Gizlilik İkonu */}
-                {!item.isPublic && (
-                    <div className="absolute bottom-2 left-2 right-2">
-                        <span className="bg-black/60 text-white text-[10px] px-2 py-0.5 rounded inline-flex items-center gap-1 backdrop-blur-md">
-                        <Lock size={10} /> Gizli
-                        </span>
+                        {!item.isPublic && (
+                            <div className="absolute bottom-2 left-2 right-2">
+                                <span className="bg-black/60 text-white text-[10px] px-2 py-0.5 rounded inline-flex items-center gap-1 backdrop-blur-md">
+                                <Lock size={10} /> Gizli
+                                </span>
+                            </div>
+                        )}
                     </div>
+                    ))}
+                </div>
                 )}
-              </div>
-            ))}
-          </div>
+            </>
         )}
+
+        {/* DURUM 2: ZİYARETÇİ DEFTERİ */}
+        {activeTab === 'guestbook' && (
+            <div className="max-w-md mx-auto space-y-4 pb-20">
+                {messages.length === 0 ? (
+                    <div className="text-center py-10 opacity-50">
+                        <MessageSquare size={48} className="mx-auto text-gray-300 mb-2" />
+                        <p className="text-gray-500">Henüz not bırakılmamış. İlk sen yaz!</p>
+                    </div>
+                ) : (
+                    messages.map((msg) => (
+                        <div key={msg.id} className="bg-white p-4 rounded-xl border border-gray-100 shadow-sm relative group">
+                            <p className="text-gray-800 text-sm leading-relaxed mb-3 whitespace-pre-wrap">{msg.text}</p>
+                            <div className="flex items-center justify-between">
+                                <div className="flex items-center gap-2">
+                                    <div className="w-6 h-6 bg-indigo-100 rounded-full flex items-center justify-center text-[10px] font-bold text-indigo-600">
+                                        {msg.guestName.charAt(0)}
+                                    </div>
+                                    <span className="text-xs font-bold text-gray-600">{msg.guestName}</span>
+                                </div>
+                                <span className="text-[10px] text-gray-400">
+                                    {msg.createdAt?.seconds ? new Date(msg.createdAt.seconds * 1000).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'}) : ''}
+                                </span>
+                            </div>
+                            
+                            {/* Kendi mesajıysa silme butonu */}
+                            {msg.deviceId === deviceId && (
+                                <button 
+                                    onClick={() => confirmDeleteMessage(msg.id)}
+                                    className="absolute top-2 right-2 text-gray-300 hover:text-red-500 opacity-0 group-hover:opacity-100 transition-opacity"
+                                >
+                                    <Trash2 size={14} />
+                                </button>
+                            )}
+                        </div>
+                    ))
+                )}
+            </div>
+        )}
+
       </div>
 
-      {/* UPLOAD BAR & MODALLAR */}
-      
-      {/* 1. Yükleme Modalı */}
+      {/* ALT BAR (Sadece Fotoğraf Sekmelerinde Görünür) */}
+      {activeTab !== 'guestbook' && !isUploading && (
+        <div className="fixed bottom-0 left-0 right-0 bg-white border-t border-gray-100 p-4 pb-8 z-40 shadow-[0_-5px_30px_rgba(0,0,0,0.05)]">
+            <div className="max-w-md mx-auto flex items-center gap-3">
+            <div className="flex flex-col items-center gap-1 cursor-pointer" onClick={() => setIsUploadPublic(!isUploadPublic)}>
+                <div className={`w-10 h-6 rounded-full p-1 transition-colors ${isUploadPublic ? "bg-indigo-600" : "bg-gray-300"}`}>
+                <div className={`bg-white w-4 h-4 rounded-full shadow-md transform transition-transform ${isUploadPublic ? "translate-x-4" : "translate-x-0"}`} />
+                </div>
+                <span className="text-[10px] font-bold text-gray-500 w-14 text-center leading-tight">{isUploadPublic ? "Herkes" : "Sadece Ben"}</span>
+            </div>
+            <button onClick={() => fileInputRef.current?.click()} className="flex-1 flex items-center justify-center gap-2 py-4 rounded-2xl text-white font-bold shadow-lg shadow-indigo-200 transition-all active:scale-95 bg-indigo-600 hover:bg-indigo-700">
+                <Camera size={22} /><span>Anı Paylaş</span>
+            </button>
+            <input type="file" multiple ref={fileInputRef} onChange={handleFileUpload} accept="image/*,video/*" className="hidden" />
+            </div>
+        </div>
+      )}
+
+      {/* MESAJ YAZMA BARI */}
+      {activeTab === 'guestbook' && (
+          <div className="fixed bottom-0 left-0 right-0 bg-white border-t border-gray-100 p-3 pb-8 z-40">
+              <form onSubmit={handleSendMessage} className="max-w-md mx-auto flex gap-2">
+                  <input 
+                    type="text" 
+                    value={newMessage}
+                    onChange={(e) => setNewMessage(e.target.value)}
+                    placeholder="Dileklerinizi yazın..."
+                    className="flex-1 bg-gray-50 border border-gray-200 rounded-xl px-4 py-3 outline-none focus:ring-2 focus:ring-indigo-500 transition-all"
+                  />
+                  <button 
+                    type="submit" 
+                    disabled={!newMessage.trim() || isSendingMessage}
+                    className="bg-indigo-600 text-white p-3 rounded-xl hover:bg-indigo-700 disabled:opacity-50 transition-colors"
+                  >
+                      {isSendingMessage ? <Loader2 className="animate-spin" size={20} /> : <Send size={20} />}
+                  </button>
+              </form>
+          </div>
+      )}
+
+      {/* YÜKLEME MODALI */}
       {isUploading && (
         <div className="fixed inset-0 z-[60] bg-black/80 backdrop-blur-sm flex flex-col items-center justify-center p-6 text-white animate-in fade-in">
              <div className="w-full max-w-xs bg-white/10 p-6 rounded-2xl border border-white/20 text-center">
@@ -389,7 +531,7 @@ export default function EventPage({ params }: { params: Promise<{ id: string }> 
         </div>
       )}
 
-      {/* 2. HATA MODALI */}
+      {/* HATA MODALI */}
       {errorMessage && (
         <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in">
             <div className="bg-white rounded-2xl p-6 max-w-sm w-full text-center shadow-2xl scale-100 animate-in zoom-in-95 duration-200">
@@ -408,20 +550,29 @@ export default function EventPage({ params }: { params: Promise<{ id: string }> 
         </div>
       )}
 
-      {/* Standart Upload Bar */}
-      {!isUploading && (
-        <div className="fixed bottom-0 left-0 right-0 bg-white border-t border-gray-100 p-4 pb-8 z-40 shadow-[0_-5px_30px_rgba(0,0,0,0.05)]">
-            <div className="max-w-md mx-auto flex items-center gap-3">
-            <div className="flex flex-col items-center gap-1 cursor-pointer" onClick={() => setIsUploadPublic(!isUploadPublic)}>
-                <div className={`w-10 h-6 rounded-full p-1 transition-colors ${isUploadPublic ? "bg-indigo-600" : "bg-gray-300"}`}>
-                <div className={`bg-white w-4 h-4 rounded-full shadow-md transform transition-transform ${isUploadPublic ? "translate-x-4" : "translate-x-0"}`} />
+      {/* YENİ: SİLME ONAY MODALI */}
+      {messageToDelete && (
+        <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in">
+            <div className="bg-white rounded-2xl p-6 max-w-sm w-full text-center shadow-2xl scale-100 animate-in zoom-in-95 duration-200">
+                <div className="w-12 h-12 bg-red-100 rounded-full flex items-center justify-center mx-auto mb-4">
+                    <Trash2 className="text-red-600" size={24} />
                 </div>
-                <span className="text-[10px] font-bold text-gray-500 w-14 text-center leading-tight">{isUploadPublic ? "Herkes" : "Sadece Ben"}</span>
-            </div>
-            <button onClick={() => fileInputRef.current?.click()} className="flex-1 flex items-center justify-center gap-2 py-4 rounded-2xl text-white font-bold shadow-lg shadow-indigo-200 transition-all active:scale-95 bg-indigo-600 hover:bg-indigo-700">
-                <Camera size={22} /><span>Anı Paylaş</span>
-            </button>
-            <input type="file" multiple ref={fileInputRef} onChange={handleFileUpload} accept="image/*,video/*" className="hidden" />
+                <h3 className="text-lg font-bold text-gray-900 mb-2">Emin misin?</h3>
+                <p className="text-gray-600 mb-6 text-sm leading-relaxed">Bu notu kalıcı olarak silmek istiyor musun?</p>
+                <div className="flex gap-3">
+                    <button 
+                        onClick={() => setMessageToDelete(null)} 
+                        className="flex-1 py-3 bg-gray-100 text-gray-700 font-bold rounded-xl hover:bg-gray-200 transition"
+                    >
+                        Vazgeç
+                    </button>
+                    <button 
+                        onClick={executeDeleteMessage} 
+                        className="flex-1 py-3 bg-red-600 text-white font-bold rounded-xl hover:bg-red-700 transition shadow-lg shadow-red-200"
+                    >
+                        Sil
+                    </button>
+                </div>
             </div>
         </div>
       )}
