@@ -18,8 +18,8 @@ import {
   orderBy, 
   onSnapshot 
 } from "firebase/firestore";
-import { ref, uploadBytesResumable, getDownloadURL } from "firebase/storage";
-import { Loader2, Camera, Image as ImageIcon, Video, Lock, Globe, Trash2, User, Heart, X, AlertCircle, MessageSquare, Send } from "lucide-react";
+import { ref, uploadBytes, getDownloadURL, uploadBytesResumable } from "firebase/storage";
+import { Loader2, Camera, Image as ImageIcon, Video, Lock, Globe, Trash2, User, Heart, X, AlertCircle, MessageSquare, Send, Mic, Square, Play, Pause } from "lucide-react";
 
 // --- TİP TANIMLAMALARI ---
 interface MediaItem {
@@ -36,10 +36,13 @@ interface MediaItem {
 
 interface MessageItem {
   id: string;
-  text: string;
+  text?: string;
+  audioUrl?: string;
+  audioDuration?: number;
   guestName: string;
   createdAt: any;
   deviceId: string;
+  type: "text" | "audio";
 }
 
 export default function EventPage({ params }: { params: Promise<{ id: string }> }) {
@@ -66,6 +69,13 @@ export default function EventPage({ params }: { params: Promise<{ id: string }> 
   const [newMessage, setNewMessage] = useState("");
   const [isSendingMessage, setIsSendingMessage] = useState(false);
 
+  // SES KAYIT STATE'LERİ
+  const [isRecording, setIsRecording] = useState(false);
+  const [recordingTime, setRecordingTime] = useState(0);
+  const [audioBlob, setAudioBlob] = useState<Blob | null>(null);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const timerRef = useRef<NodeJS.Timeout | null>(null);
+
   const [isUploadPublic, setIsUploadPublic] = useState(true);
   const [selectedMedia, setSelectedMedia] = useState<MediaItem | null>(null);
 
@@ -75,8 +85,9 @@ export default function EventPage({ params }: { params: Promise<{ id: string }> 
   
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   
-  // YENİ: Silme Onayı İçin State
+  // SİLME ONAY STATE'LERİ
   const [messageToDelete, setMessageToDelete] = useState<string | null>(null);
+  const [mediaToDelete, setMediaToDelete] = useState<MediaItem | null>(null); // YENİ: Medya silme onayı
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -161,27 +172,33 @@ export default function EventPage({ params }: { params: Promise<{ id: string }> 
     setGuestName(inputValue);
   };
 
-  const handleDelete = async (item: MediaItem) => {
-    if (!confirm("Bu anıyı silmek istediğine emin misin?")) return;
+  // MEDYA SİLME (MODAL AÇAR)
+  const handleDeleteRequest = (item: MediaItem) => {
+      setMediaToDelete(item);
+  };
+
+  // MEDYA SİLME (İŞLEMİ YAPAR)
+  const executeDeleteMedia = async () => {
+    if (!mediaToDelete) return;
     try {
-      await deleteDoc(doc(db, "media", item.id));
-      if (selectedMedia?.id === item.id) setSelectedMedia(null);
+      await deleteDoc(doc(db, "media", mediaToDelete.id));
+      if (selectedMedia?.id === mediaToDelete.id) setSelectedMedia(null);
+      setMediaToDelete(null); // Modalı kapat
     } catch (error) {
       console.error("Silme hatası:", error);
+      alert("Bir hata oluştu.");
     }
   };
 
-  // YENİ: Silme İşlemini Başlat (Modalı Aç)
   const confirmDeleteMessage = (msgId: string) => {
       setMessageToDelete(msgId);
   };
 
-  // YENİ: Gerçekten Sil (Modalda 'Evet' denirse)
   const executeDeleteMessage = async () => {
       if (!messageToDelete) return;
       try {
           await deleteDoc(doc(db, "messages", messageToDelete));
-          setMessageToDelete(null); // Modalı kapat
+          setMessageToDelete(null); 
       } catch (error) {
           console.error("Silme hatası:", error);
           alert("Silinemedi.");
@@ -204,20 +221,80 @@ export default function EventPage({ params }: { params: Promise<{ id: string }> 
     }
   };
 
+  // --- SES KAYIT İŞLEVLERİ ---
+  const startRecording = async () => {
+    try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        const mediaRecorder = new MediaRecorder(stream);
+        mediaRecorderRef.current = mediaRecorder;
+        
+        const chunks: BlobPart[] = [];
+        mediaRecorder.ondataavailable = (e) => chunks.push(e.data);
+        
+        mediaRecorder.onstop = () => {
+            const blob = new Blob(chunks, { type: 'audio/webm' });
+            setAudioBlob(blob);
+            stream.getTracks().forEach(track => track.stop());
+        };
+
+        mediaRecorder.start();
+        setIsRecording(true);
+        setRecordingTime(0);
+
+        timerRef.current = setInterval(() => {
+            setRecordingTime(prev => prev + 1);
+        }, 1000);
+
+    } catch (err) {
+        console.error("Mikrofon hatası:", err);
+        alert("Mikrofona erişilemedi.");
+    }
+  };
+
+  const stopRecording = () => {
+      if (mediaRecorderRef.current && isRecording) {
+          mediaRecorderRef.current.stop();
+          setIsRecording(false);
+          if (timerRef.current) clearInterval(timerRef.current);
+      }
+  };
+
+  const cancelRecording = () => {
+      stopRecording();
+      setAudioBlob(null);
+      setRecordingTime(0);
+  };
+
+  // --- MESAJ / SES GÖNDERME ---
   const handleSendMessage = async (e: React.FormEvent) => {
       e.preventDefault();
-      if (!newMessage.trim()) return;
+      if (!newMessage.trim() && !audioBlob) return;
       
       setIsSendingMessage(true);
       try {
+          let downloadURL = null;
+
+          if (audioBlob) {
+              const storageRef = ref(storage, `voice_notes/${eventId}/${Date.now()}.webm`);
+              const snapshot = await uploadBytes(storageRef, audioBlob);
+              downloadURL = await getDownloadURL(snapshot.ref);
+          }
+
           await addDoc(collection(db, "messages"), {
               eventId,
               guestName,
               deviceId,
               text: newMessage.trim(),
+              audioUrl: downloadURL,
+              audioDuration: recordingTime,
+              type: downloadURL ? "audio" : "text",
               createdAt: serverTimestamp()
           });
+
           setNewMessage(""); 
+          setAudioBlob(null);
+          setRecordingTime(0);
+
       } catch (error) {
           console.error("Mesaj hatası:", error);
           alert("Mesaj gönderilemedi.");
@@ -296,6 +373,47 @@ export default function EventPage({ params }: { params: Promise<{ id: string }> 
     if (fileInputRef.current) fileInputRef.current.value = "";
   };
 
+  const AudioPlayer = ({ url, duration }: { url: string, duration?: number }) => {
+    const [playing, setPlaying] = useState(false);
+    const audioRef = useRef<HTMLAudioElement>(null);
+
+    const togglePlay = () => {
+        if (!audioRef.current) return;
+        if (playing) {
+            audioRef.current.pause();
+        } else {
+            audioRef.current.play();
+        }
+        setPlaying(!playing);
+    };
+
+    return (
+        <div className="flex items-center gap-3 bg-gray-50 rounded-lg p-2 pr-4 border border-gray-200 w-fit mt-2">
+            <button 
+                type="button"
+                onClick={togglePlay}
+                className="w-10 h-10 flex items-center justify-center bg-indigo-600 rounded-full text-white hover:bg-indigo-700 transition"
+            >
+                {playing ? <Pause size={18} /> : <Play size={18} className="ml-1" />}
+            </button>
+            <div className="flex flex-col justify-center">
+                <div className="w-32 h-1 bg-gray-300 rounded-full overflow-hidden">
+                    <div className={`h-full bg-indigo-400 ${playing ? 'animate-pulse' : ''} w-full`}></div>
+                </div>
+                <span className="text-[10px] text-gray-500 mt-1 font-mono">
+                    {duration ? `${Math.floor(duration / 60)}:${(duration % 60).toString().padStart(2, '0')}` : 'Ses Kaydı'}
+                </span>
+            </div>
+            <audio 
+                ref={audioRef} 
+                src={url} 
+                onEnded={() => setPlaying(false)} 
+                className="hidden" 
+            />
+        </div>
+    );
+  };
+
   const LikeButton = ({ item, isOverlay = false }: { item: MediaItem, isOverlay?: boolean }) => {
     const isLiked = item.likes?.includes(deviceId);
     return (
@@ -312,6 +430,12 @@ export default function EventPage({ params }: { params: Promise<{ id: string }> 
         </button>
     );
   }
+
+  const formatTime = (seconds: number) => {
+      const mins = Math.floor(seconds / 60);
+      const secs = seconds % 60;
+      return `${mins}:${secs.toString().padStart(2, '0')}`;
+  };
 
   if (!isLoaded || isEventLoading) return <div className="h-screen flex items-center justify-center bg-gray-50"><Loader2 className="animate-spin text-indigo-600" size={32} /></div>;
 
@@ -385,7 +509,7 @@ export default function EventPage({ params }: { params: Promise<{ id: string }> 
       {/* İÇERİK */}
       <div className="px-2 py-4 max-w-7xl mx-auto">
         
-        {/* DURUM 1: GALERİ */}
+        {/* FOTOĞRAF GALERİSİ */}
         {activeTab !== 'guestbook' && (
             <>
                 {displayList.length === 0 ? (
@@ -434,19 +558,29 @@ export default function EventPage({ params }: { params: Promise<{ id: string }> 
             </>
         )}
 
-        {/* DURUM 2: ZİYARETÇİ DEFTERİ */}
+        {/* ZİYARETÇİ DEFTERİ */}
         {activeTab === 'guestbook' && (
             <div className="max-w-md mx-auto space-y-4 pb-20">
                 {messages.length === 0 ? (
                     <div className="text-center py-10 opacity-50">
                         <MessageSquare size={48} className="mx-auto text-gray-300 mb-2" />
-                        <p className="text-gray-500">Henüz not bırakılmamış. İlk sen yaz!</p>
+                        <p className="text-gray-500">İlk notu veya sesli mesajı sen bırak!</p>
                     </div>
                 ) : (
                     messages.map((msg) => (
                         <div key={msg.id} className="bg-white p-4 rounded-xl border border-gray-100 shadow-sm relative group">
-                            <p className="text-gray-800 text-sm leading-relaxed mb-3 whitespace-pre-wrap">{msg.text}</p>
-                            <div className="flex items-center justify-between">
+                            
+                            {/* Metin */}
+                            {msg.text && (
+                                <p className="text-gray-800 text-sm leading-relaxed mb-2 whitespace-pre-wrap">{msg.text}</p>
+                            )}
+                            
+                            {/* Ses */}
+                            {msg.type === 'audio' && msg.audioUrl && (
+                                <AudioPlayer url={msg.audioUrl} duration={msg.audioDuration} />
+                            )}
+
+                            <div className="flex items-center justify-between mt-3">
                                 <div className="flex items-center gap-2">
                                     <div className="w-6 h-6 bg-indigo-100 rounded-full flex items-center justify-center text-[10px] font-bold text-indigo-600">
                                         {msg.guestName.charAt(0)}
@@ -475,7 +609,7 @@ export default function EventPage({ params }: { params: Promise<{ id: string }> 
 
       </div>
 
-      {/* ALT BAR (Sadece Fotoğraf Sekmelerinde Görünür) */}
+      {/* ALT BAR (Fotoğraf Modu) */}
       {activeTab !== 'guestbook' && !isUploading && (
         <div className="fixed bottom-0 left-0 right-0 bg-white border-t border-gray-100 p-4 pb-8 z-40 shadow-[0_-5px_30px_rgba(0,0,0,0.05)]">
             <div className="max-w-md mx-auto flex items-center gap-3">
@@ -493,25 +627,69 @@ export default function EventPage({ params }: { params: Promise<{ id: string }> 
         </div>
       )}
 
-      {/* MESAJ YAZMA BARI */}
+      {/* ALT BAR (Defter Modu) */}
       {activeTab === 'guestbook' && (
           <div className="fixed bottom-0 left-0 right-0 bg-white border-t border-gray-100 p-3 pb-8 z-40">
-              <form onSubmit={handleSendMessage} className="max-w-md mx-auto flex gap-2">
-                  <input 
-                    type="text" 
-                    value={newMessage}
-                    onChange={(e) => setNewMessage(e.target.value)}
-                    placeholder="Dileklerinizi yazın..."
-                    className="flex-1 bg-gray-50 border border-gray-200 rounded-xl px-4 py-3 outline-none focus:ring-2 focus:ring-indigo-500 transition-all"
-                  />
-                  <button 
-                    type="submit" 
-                    disabled={!newMessage.trim() || isSendingMessage}
-                    className="bg-indigo-600 text-white p-3 rounded-xl hover:bg-indigo-700 disabled:opacity-50 transition-colors"
-                  >
-                      {isSendingMessage ? <Loader2 className="animate-spin" size={20} /> : <Send size={20} />}
-                  </button>
-              </form>
+              <div className="max-w-md mx-auto flex gap-2 items-center">
+                  
+                  {isRecording ? (
+                      <div className="flex-1 bg-red-50 border border-red-100 rounded-xl px-4 py-3 flex items-center justify-between animate-in slide-in-from-bottom-2">
+                           <div className="flex items-center gap-2 text-red-600 font-mono font-bold">
+                               <div className="w-2 h-2 bg-red-600 rounded-full animate-pulse"></div>
+                               {formatTime(recordingTime)}
+                           </div>
+                           <button 
+                                onClick={cancelRecording}
+                                className="text-gray-400 hover:text-gray-600 text-xs font-bold px-2"
+                           >
+                               İptal
+                           </button>
+                      </div>
+                  ) : (
+                       audioBlob ? (
+                            <div className="flex-1 bg-indigo-50 border border-indigo-100 rounded-xl px-4 py-3 flex items-center justify-between">
+                                <div className="flex items-center gap-2 text-indigo-700 font-bold text-sm">
+                                    <Mic size={16} /> Ses Kaydı Hazır ({formatTime(recordingTime)})
+                                </div>
+                                <button onClick={() => setAudioBlob(null)} className="p-1 hover:bg-white rounded-full"><X size={16} className="text-gray-500"/></button>
+                            </div>
+                       ) : (
+                            <input 
+                                type="text" 
+                                value={newMessage}
+                                onChange={(e) => setNewMessage(e.target.value)}
+                                placeholder="Dileklerini yaz..."
+                                className="flex-1 bg-gray-50 border border-gray-200 rounded-xl px-4 py-3 outline-none focus:ring-2 focus:ring-indigo-500 transition-all"
+                            />
+                       )
+                  )}
+
+                  {isRecording ? (
+                      <button 
+                        onClick={stopRecording} 
+                        className="bg-red-600 text-white p-3 rounded-xl hover:bg-red-700 transition-colors shadow-lg shadow-red-200"
+                      >
+                          <Square size={20} fill="currentColor" />
+                      </button>
+                  ) : (
+                       (newMessage.trim() || audioBlob) ? (
+                            <button 
+                                onClick={handleSendMessage}
+                                disabled={isSendingMessage}
+                                className="bg-indigo-600 text-white p-3 rounded-xl hover:bg-indigo-700 disabled:opacity-50 transition-colors shadow-lg shadow-indigo-200"
+                            >
+                                {isSendingMessage ? <Loader2 className="animate-spin" size={20} /> : <Send size={20} />}
+                            </button>
+                       ) : (
+                            <button 
+                                onClick={startRecording}
+                                className="bg-gray-100 text-gray-600 hover:bg-indigo-100 hover:text-indigo-600 p-3 rounded-xl transition-colors"
+                            >
+                                <Mic size={20} />
+                            </button>
+                       )
+                  )}
+              </div>
           </div>
       )}
 
@@ -550,7 +728,7 @@ export default function EventPage({ params }: { params: Promise<{ id: string }> 
         </div>
       )}
 
-      {/* YENİ: SİLME ONAY MODALI */}
+      {/* MESAJ SİLME ONAY MODALI */}
       {messageToDelete && (
         <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in">
             <div className="bg-white rounded-2xl p-6 max-w-sm w-full text-center shadow-2xl scale-100 animate-in zoom-in-95 duration-200">
@@ -577,13 +755,40 @@ export default function EventPage({ params }: { params: Promise<{ id: string }> 
         </div>
       )}
 
+      {/* YENİ: MEDYA SİLME ONAY MODALI */}
+      {mediaToDelete && (
+        <div className="fixed inset-0 z-[90] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in">
+            <div className="bg-white rounded-2xl p-6 max-w-sm w-full text-center shadow-2xl scale-100 animate-in zoom-in-95 duration-200">
+                <div className="w-12 h-12 bg-red-100 rounded-full flex items-center justify-center mx-auto mb-4">
+                    <Trash2 className="text-red-600" size={24} />
+                </div>
+                <h3 className="text-lg font-bold text-gray-900 mb-2">Anıyı Sil?</h3>
+                <p className="text-gray-600 mb-6 text-sm leading-relaxed">Bu anıyı kalıcı olarak silmek istediğine emin misin?</p>
+                <div className="flex gap-3">
+                    <button 
+                        onClick={() => setMediaToDelete(null)} 
+                        className="flex-1 py-3 bg-gray-100 text-gray-700 font-bold rounded-xl hover:bg-gray-200 transition"
+                    >
+                        Vazgeç
+                    </button>
+                    <button 
+                        onClick={executeDeleteMedia} 
+                        className="flex-1 py-3 bg-red-600 text-white font-bold rounded-xl hover:bg-red-700 transition shadow-lg shadow-red-200"
+                    >
+                        Sil
+                    </button>
+                </div>
+            </div>
+        </div>
+      )}
+
       {/* LIGHTBOX */}
       {selectedMedia && (
         <div className="fixed inset-0 z-[60] bg-black/95 backdrop-blur-md flex items-center justify-center p-4 animate-in fade-in duration-200" onClick={() => setSelectedMedia(null)}>
           <button className="absolute top-4 right-4 text-white/70 hover:text-white p-2 z-50"><X size={32} /></button>
 
           {selectedMedia.deviceId === deviceId && (
-            <button onClick={(e) => { e.stopPropagation(); handleDelete(selectedMedia); }} className="absolute top-4 left-4 text-red-100 hover:text-white bg-red-600/20 hover:bg-red-600/40 p-3 rounded-full backdrop-blur-md transition-all z-50">
+            <button onClick={(e) => { e.stopPropagation(); handleDeleteRequest(selectedMedia); }} className="absolute top-4 left-4 text-red-100 hover:text-white bg-red-600/20 hover:bg-red-600/40 p-3 rounded-full backdrop-blur-md transition-all z-50">
               <Trash2 size={20} />
             </button>
           )}
