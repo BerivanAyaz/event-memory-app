@@ -1,10 +1,10 @@
 "use client";
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { use } from "react";
 import { db } from "@/lib/firebase"; 
-import { doc, getDoc, collection, query, where, orderBy, onSnapshot, limit } from "firebase/firestore"; // limit eklendi
+import { doc, getDoc, collection, query, where, orderBy, onSnapshot, limit } from "firebase/firestore";
 import QRCode from "react-qr-code"; 
-import { Loader2, Lock, Sparkles, Camera, Maximize2, Minimize2, Eye, EyeOff, Heart } from 'lucide-react';
+import { Loader2, Lock, Sparkles, Camera, Maximize2, Minimize2, Eye, EyeOff, Heart, MessageSquare, Quote } from 'lucide-react';
 
 export default function LivePage({ params }: { params: Promise<{ id: string }> }) {
   const { id: eventId } = use(params);
@@ -13,13 +13,19 @@ export default function LivePage({ params }: { params: Promise<{ id: string }> }
   const [eventData, setEventData] = useState<any>(null);
   
   // Algoritma Havuzları
-  const [freshPhotos, setFreshPhotos] = useState<any[]>([]); // Son 10
-  const [primePhotos, setPrimePhotos] = useState<any[]>([]); // Top 20 Like
-  const [displayPhotos, setDisplayPhotos] = useState<any[]>([]); // Ekranda dönen mix liste
+  const [freshPhotos, setFreshPhotos] = useState<any[]>([]); 
+  const [primePhotos, setPrimePhotos] = useState<any[]>([]); 
+  const [recentMessages, setRecentMessages] = useState<any[]>([]); 
+  
+  const [displayList, setDisplayList] = useState<any[]>([]); 
 
-  const [currentPhotoIndex, setCurrentPhotoIndex] = useState(0);
+  const [currentIndex, setCurrentIndex] = useState(0);
   const [loading, setLoading] = useState(true);
   const [showInfoBar, setShowInfoBar] = useState(true); 
+  
+  // Video Durumu
+  const [isVideoReady, setIsVideoReady] = useState(false);
+  const videoRef = useRef<HTMLVideoElement>(null);
 
   // 1. ETKİNLİK BİLGİSİNİ ÇEK
   useEffect(() => {
@@ -39,11 +45,10 @@ export default function LivePage({ params }: { params: Promise<{ id: string }> }
     fetchEvent();
   }, [eventId]);
 
-  // 2. SMART MIX ALGORİTMASI (Canlı Dinleme)
+  // 2. SMART MIX ALGORİTMASI
   useEffect(() => {
     if (!eventData) return;
 
-    // A. FRESH POOL (Taze İçerik): Son 10 fotoğraf
     const qFresh = query(
       collection(db, "media"), 
       where("eventId", "==", eventId),
@@ -52,8 +57,6 @@ export default function LivePage({ params }: { params: Promise<{ id: string }> }
       limit(10)
     );
 
-    // B. PRIME POOL (Yıldız İçerik): En çok beğenilen 20 fotoğraf
-    // DİKKAT: Bu sorgu Firebase Console'da Index oluşturmanı isteyecek!
     const qPrime = query(
       collection(db, "media"), 
       where("eventId", "==", eventId),
@@ -62,52 +65,81 @@ export default function LivePage({ params }: { params: Promise<{ id: string }> }
       limit(20)
     );
 
+    const qMessages = query(
+        collection(db, "messages"),
+        where("eventId", "==", eventId),
+        orderBy("createdAt", "desc"),
+        limit(10)
+    );
+
     const unsubFresh = onSnapshot(qFresh, (snapshot) => {
-      setFreshPhotos(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })));
+      setFreshPhotos(snapshot.docs.map(doc => ({ id: doc.id, type: doc.data().type || 'image', ...doc.data() })));
     });
 
     const unsubPrime = onSnapshot(qPrime, (snapshot) => {
-      setPrimePhotos(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })));
+      setPrimePhotos(snapshot.docs.map(doc => ({ id: doc.id, type: doc.data().type || 'image', ...doc.data() })));
+    });
+
+    const unsubMessages = onSnapshot(qMessages, (snapshot) => {
+        setRecentMessages(snapshot.docs.map(doc => ({ id: doc.id, type: 'message', ...doc.data() })));
     });
 
     return () => {
       unsubFresh();
       unsubPrime();
+      unsubMessages();
     };
   }, [eventId, eventData]);
 
-  // 3. HAVUZLARI BİRLEŞTİRME (Merge & Dedupe)
+  // 3. HAVUZLARI BİRLEŞTİRME
   useEffect(() => {
-    if (freshPhotos.length === 0 && primePhotos.length === 0) return;
+    if (freshPhotos.length === 0 && primePhotos.length === 0 && recentMessages.length === 0) return;
 
-    // İki listeyi birleştir
-    const rawList = [...freshPhotos, ...primePhotos];
-
-    // Tekilleştirme (Aynı fotoğraf hem yeni hem popüler olabilir)
+    const rawPhotos = [...freshPhotos, ...primePhotos];
     const uniqueMap = new Map();
-    rawList.forEach(item => {
-        uniqueMap.set(item.id, item);
-    });
+    rawPhotos.forEach(item => uniqueMap.set(item.id, item));
+    let mixedPhotos = Array.from(uniqueMap.values());
     
-    // Map'ten diziye çevir
-    const mixedList = Array.from(uniqueMap.values());
+    mixedPhotos.sort((a: any, b: any) => b.createdAt?.seconds - a.createdAt?.seconds);
 
-    // Sıralama: Önce en yeniler görünsün
-    mixedList.sort((a: any, b: any) => b.createdAt?.seconds - a.createdAt?.seconds);
+    let finalMix: any[] = [];
+    let msgIndex = 0;
 
-    setDisplayPhotos(mixedList);
+    if (mixedPhotos.length === 0) {
+        finalMix = [...recentMessages];
+    } else {
+        mixedPhotos.forEach((photo, index) => {
+            finalMix.push(photo);
+            if ((index + 1) % 3 === 0 && msgIndex < recentMessages.length) {
+                finalMix.push(recentMessages[msgIndex]);
+                msgIndex++;
+            }
+        });
+    }
 
-  }, [freshPhotos, primePhotos]);
+    setDisplayList(finalMix);
+
+  }, [freshPhotos, primePhotos, recentMessages]);
 
 
   // 4. SLAYT GEÇİŞİ
   useEffect(() => {
-    if (displayPhotos.length === 0) return;
-    const interval = setInterval(() => {
-      setCurrentPhotoIndex((prev) => (prev + 1) % displayPhotos.length);
-    }, 5000); 
-    return () => clearInterval(interval);
-  }, [displayPhotos]);
+    if (displayList.length === 0) return;
+    
+    setIsVideoReady(false); // Reset video state
+
+    const currentItem = displayList[currentIndex];
+    // Süreler: Mesaj 8sn, Video 15sn, Foto 5sn
+    let duration = 5000;
+    if (currentItem?.type === 'message') duration = 8000;
+    if (currentItem?.type === 'video') duration = 15000; 
+
+    const interval = setTimeout(() => {
+      setCurrentIndex((prev) => (prev + 1) % displayList.length);
+    }, duration); 
+
+    return () => clearTimeout(interval);
+  }, [displayList, currentIndex]);
 
   // 5. KLAVYE KISAYOLLARI
   useEffect(() => {
@@ -126,7 +158,6 @@ export default function LivePage({ params }: { params: Promise<{ id: string }> }
   if (loading) return <div className="h-screen flex items-center justify-center bg-black text-white"><Loader2 className="animate-spin" size={48} /></div>;
   if (!eventData) return <div className="text-white bg-black h-screen p-10">Etkinlik bulunamadı.</div>;
 
-  // PAKET KONTROLÜ
   if (eventData.tier !== 'ultimate') {
     return (
       <div className="min-h-screen bg-gray-900 flex flex-col items-center justify-center p-4 text-center">
@@ -141,11 +172,36 @@ export default function LivePage({ params }: { params: Promise<{ id: string }> }
     );
   }
 
-  const activePhoto = displayPhotos[currentPhotoIndex];
+  const activeItem = displayList[currentIndex];
+  
+  // YENİ: BİR SONRAKİ ÖĞEYİ HESAPLA (PRELOAD İÇİN)
+  const nextIndex = (currentIndex + 1) % displayList.length;
+  const nextItem = displayList[nextIndex];
 
   return (
-    <div className="fixed inset-0 bg-black overflow-hidden flex flex-col group">
+    <div className="fixed inset-0 bg-black overflow-hidden flex flex-col group font-sans">
       
+      {/* --- GİZLİ PRELOADER (SİHİR BURADA) --- 
+          Eğer sıradaki öğe video ise, onu şimdiden sessizce yüklemeye başla.
+          Ekranda görünmez (hidden) ama tarayıcı önbelleğine (cache) alır.
+      */}
+      {nextItem?.type === 'video' && (
+        <video 
+            src={nextItem.url} 
+            preload="auto" 
+            muted 
+            className="hidden" 
+            style={{ display: 'none' }}
+        />
+      )}
+      {nextItem?.type === 'image' && (
+        <img 
+            src={nextItem.url} 
+            className="hidden" 
+            style={{ display: 'none' }}
+        />
+      )}
+
       {/* GİZLİ KONTROL PANELİ */}
       <div className="absolute top-6 right-6 z-50 flex gap-2 opacity-0 group-hover:opacity-100 transition-opacity duration-500">
          <button onClick={() => setShowInfoBar(!showInfoBar)} className="bg-black/50 text-white p-3 rounded-full hover:bg-white hover:text-black transition backdrop-blur-md">
@@ -157,52 +213,106 @@ export default function LivePage({ params }: { params: Promise<{ id: string }> }
       </div>
 
       {/* ARKA PLAN */}
-      <div className="absolute inset-0 opacity-30 blur-3xl scale-110 transition-all duration-1000 ease-in-out">
-        {displayPhotos.length > 0 && <img src={activePhoto?.url} className="w-full h-full object-cover" />}
+      <div className="absolute inset-0 transition-all duration-1000 ease-in-out">
+        {activeItem?.type === 'message' ? (
+            <div className="w-full h-full bg-gradient-to-br from-indigo-900 via-purple-900 to-black animate-pulse" />
+        ) : (
+            <img 
+                src={activeItem?.type === 'video' ? activeItem?.url + '#t=0.5' : activeItem?.url} 
+                className="w-full h-full object-cover opacity-30 blur-3xl scale-110" 
+            />
+        )}
       </div>
 
       {/* ANA SAHNE */}
       <div className={`relative z-10 flex-1 flex items-center justify-center p-6 transition-all duration-500 ${showInfoBar ? 'pb-4' : 'pb-0 h-full'}`}>
         
-        {displayPhotos.length === 0 ? (
+        {displayList.length === 0 ? (
             <div className="text-center text-white/50 animate-pulse">
                 <Camera size={64} className="mx-auto mb-4"/>
-                <h2 className="text-4xl font-light">İlk fotoğraf bekleniyor...</h2>
+                <h2 className="text-4xl font-light">Anılarınızı bekliyoruz...</h2>
             </div>
         ) : (
-            <div className={`relative transition-all duration-700 ease-in-out bg-black rounded-3xl overflow-hidden shadow-[0_0_50px_rgba(0,0,0,0.5)] border-4 border-white/10
-                ${showInfoBar ? 'h-full max-h-[75vh] aspect-video' : 'h-full max-h-[95vh] w-auto aspect-auto'} 
-            `}>
-                {activePhoto?.type === 'video' ? (
-                     <video src={activePhoto?.url} className="w-full h-full object-contain" autoPlay muted loop />
-                ) : (
-                    <img src={activePhoto?.url} className="w-full h-full object-contain animate-in fade-in zoom-in duration-1000" key={currentPhotoIndex} />
-                )}
-                
-                {/* YÜKLEYEN & BEĞENİ BİLGİSİ */}
-                <div className="absolute bottom-0 left-0 right-0 p-6 bg-gradient-to-t from-black/90 via-black/50 to-transparent flex justify-between items-end">
-                    
-                    {/* Yükleyen */}
-                    <p className="text-white text-2xl font-bold flex items-center gap-3 drop-shadow-md">
-                        <span className="w-10 h-10 bg-indigo-600 rounded-full flex items-center justify-center text-sm shadow-lg border border-white/20">
-                            {activePhoto?.guestName?.charAt(0)}
-                        </span>
-                        {activePhoto?.guestName}
-                    </p>
-
-                    {/* Beğeni Sayısı (Ekranda gösterelim) */}
-                    {(activePhoto?.likeCount || 0) > 0 && (
-                        <div className="flex items-center gap-2 bg-white/20 backdrop-blur-md px-4 py-2 rounded-full border border-white/10 animate-bounce">
-                            <Heart className="fill-red-500 text-red-500" size={24} />
-                            <span className="text-white font-bold text-xl">{activePhoto?.likeCount}</span>
+            <>
+                {/* A. MESAJ KARTI */}
+                {activeItem?.type === 'message' && (
+                    <div className="relative max-w-4xl w-full bg-white/10 backdrop-blur-xl border border-white/20 p-12 rounded-[3rem] shadow-2xl text-center animate-in zoom-in duration-500 slide-in-from-bottom-10">
+                        <Quote size={64} className="text-indigo-400 mx-auto mb-6 opacity-80" />
+                        <p className="text-4xl md:text-6xl font-bold text-white leading-tight mb-10 drop-shadow-lg font-serif italic">
+                            "{activeItem.text}"
+                        </p>
+                        <div className="flex items-center justify-center gap-4">
+                            <div className="w-16 h-16 bg-gradient-to-tr from-indigo-500 to-purple-500 rounded-full flex items-center justify-center text-2xl font-bold text-white shadow-lg">
+                                {activeItem.guestName?.charAt(0)}
+                            </div>
+                            <div className="text-left">
+                                <p className="text-2xl font-bold text-white">{activeItem.guestName}</p>
+                                <p className="text-indigo-200 text-sm">Misafir Notu</p>
+                            </div>
                         </div>
-                    )}
-                </div>
-            </div>
+                    </div>
+                )}
+
+                {/* B. FOTOĞRAF & VİDEO */}
+                {activeItem?.type !== 'message' && (
+                    <div className={`relative transition-all duration-700 ease-in-out bg-black rounded-3xl overflow-hidden shadow-[0_0_50px_rgba(0,0,0,0.5)] border-4 border-white/10
+                        ${showInfoBar ? 'h-full max-h-[75vh] aspect-video' : 'h-full max-h-[95vh] w-auto aspect-auto'} 
+                    `}>
+                        {activeItem?.type === 'video' ? (
+                            <div className="w-full h-full relative flex items-center justify-center bg-black">
+                                
+                                {/* Video Oynatıcı */}
+                                <video 
+                                    ref={videoRef}
+                                    src={activeItem?.url} 
+                                    className={`w-full h-full object-contain transition-opacity duration-500 ${isVideoReady ? 'opacity-100' : 'opacity-0'}`} 
+                                    autoPlay 
+                                    muted 
+                                    loop 
+                                    playsInline
+                                    preload="auto" 
+                                    onPlaying={() => setIsVideoReady(true)} 
+                                />
+
+                                {/* POSTER KATMANI (Video oynamaya başlayana kadar görünür) */}
+                                <img 
+                                    src={activeItem?.url + '#t=0.5'}
+                                    className={`w-full h-full object-contain absolute inset-0 z-10 transition-opacity duration-300 ${isVideoReady ? 'opacity-0' : 'opacity-100'}`}
+                                />
+
+                                {/* Yükleniyor İkonu (En üstte) */}
+                                {!isVideoReady && (
+                                    <div className="absolute inset-0 flex items-center justify-center z-20">
+                                        <Loader2 className="animate-spin text-white/80 drop-shadow-md" size={64} />
+                                    </div>
+                                )}
+                            </div>
+                        ) : (
+                            <img src={activeItem?.url} className="w-full h-full object-contain animate-in fade-in zoom-in duration-1000" key={currentIndex} />
+                        )}
+                        
+                        {/* ALT BİLGİ */}
+                        <div className="absolute bottom-0 left-0 right-0 p-6 bg-gradient-to-t from-black/90 via-black/50 to-transparent flex justify-between items-end z-30">
+                            <p className="text-white text-2xl font-bold flex items-center gap-3 drop-shadow-md">
+                                <span className="w-10 h-10 bg-indigo-600 rounded-full flex items-center justify-center text-sm shadow-lg border border-white/20">
+                                    {activeItem?.guestName?.charAt(0)}
+                                </span>
+                                {activeItem?.guestName}
+                            </p>
+                            {(activeItem?.likeCount || 0) > 0 && (
+                                <div className="flex items-center gap-2 bg-white/20 backdrop-blur-md px-4 py-2 rounded-full border border-white/10 animate-bounce">
+                                    <Heart className="fill-red-500 text-red-500" size={24} />
+                                    <span className="text-white font-bold text-xl">{activeItem?.likeCount}</span>
+                                </div>
+                            )}
+                        </div>
+                    </div>
+                )}
+            </>
         )}
       </div>
 
-      {/* ALT BİLGİ */}
+      {/* FOOTER */}
       <div className={`relative z-20 bg-white/10 backdrop-blur-xl border-t border-white/10 overflow-hidden transition-all duration-700 ease-[cubic-bezier(0.25,0.8,0.25,1)] ${showInfoBar ? 'max-h-40 opacity-100 translate-y-0' : 'max-h-0 opacity-0 translate-y-10'}`}>
         <div className="p-4 px-10 flex items-center justify-between">
             <div>
@@ -214,7 +324,7 @@ export default function LivePage({ params }: { params: Promise<{ id: string }> }
             </div>
             <div className="flex items-center gap-6">
                 <div className="text-right hidden md:block">
-                    <p className="text-white font-bold text-lg">Anı Paylaş</p>
+                    <p className="text-white font-bold text-lg">Anı Paylaş & Not Bırak</p>
                     <p className="text-white/60 text-sm">QR kodu okut, ekranda görün!</p>
                 </div>
                 <div className="bg-white p-2 rounded-xl shadow-xl shadow-black/20 transform hover:scale-105 transition-transform duration-300">
