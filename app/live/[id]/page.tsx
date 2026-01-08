@@ -4,7 +4,7 @@ import { use } from "react";
 import { db } from "@/lib/firebase"; 
 import { doc, getDoc, collection, query, where, orderBy, onSnapshot, limit } from "firebase/firestore";
 import QRCode from "react-qr-code"; 
-import { Loader2, Lock, Sparkles, Camera, Maximize2, Minimize2, Eye, EyeOff, Heart, MessageSquare, Quote } from 'lucide-react';
+import { Loader2, Lock, Sparkles, Camera, Maximize2, Minimize2, Eye, EyeOff, Heart, Quote, Mic } from 'lucide-react';
 
 export default function LivePage({ params }: { params: Promise<{ id: string }> }) {
   const { id: eventId } = use(params);
@@ -81,7 +81,11 @@ export default function LivePage({ params }: { params: Promise<{ id: string }> }
     });
 
     const unsubMessages = onSnapshot(qMessages, (snapshot) => {
-        setRecentMessages(snapshot.docs.map(doc => ({ id: doc.id, type: 'message', ...doc.data() })));
+        setRecentMessages(snapshot.docs.map(doc => ({ 
+            id: doc.id, 
+            type: doc.data().type || 'text', 
+            ...doc.data() 
+        })));
     });
 
     return () => {
@@ -126,12 +130,12 @@ export default function LivePage({ params }: { params: Promise<{ id: string }> }
   useEffect(() => {
     if (displayList.length === 0) return;
     
-    setIsVideoReady(false); // Reset video state
-
+    // Video durumu resetlemesi burada değil, 'key' prop'u ile yapılacak.
+    
     const currentItem = displayList[currentIndex];
-    // Süreler: Mesaj 8sn, Video 15sn, Foto 5sn
+    // Süreler: Mesaj/Ses 8sn, Video 15sn, Foto 5sn
     let duration = 5000;
-    if (currentItem?.type === 'message') duration = 8000;
+    if (['message', 'text', 'audio'].includes(currentItem?.type)) duration = 8000;
     if (currentItem?.type === 'video') duration = 15000; 
 
     const interval = setTimeout(() => {
@@ -174,16 +178,16 @@ export default function LivePage({ params }: { params: Promise<{ id: string }> }
 
   const activeItem = displayList[currentIndex];
   
-  // YENİ: BİR SONRAKİ ÖĞEYİ HESAPLA (PRELOAD İÇİN)
+  // --- PRELOAD MANTIĞI (ÖN YÜKLEME) ---
   const nextIndex = (currentIndex + 1) % displayList.length;
   const nextItem = displayList[nextIndex];
 
   return (
     <div className="fixed inset-0 bg-black overflow-hidden flex flex-col group font-sans">
       
-      {/* --- GİZLİ PRELOADER (SİHİR BURADA) --- 
-          Eğer sıradaki öğe video ise, onu şimdiden sessizce yüklemeye başla.
-          Ekranda görünmez (hidden) ama tarayıcı önbelleğine (cache) alır.
+      {/* GİZLİ PRELOADER (SİHİR BURADA)
+          Bir sonraki öğe Video veya Resim ise, şimdiden arka planda indir.
+          Böylece sıra ona gelince "Tak" diye açılır.
       */}
       {nextItem?.type === 'video' && (
         <video 
@@ -191,14 +195,14 @@ export default function LivePage({ params }: { params: Promise<{ id: string }> }
             preload="auto" 
             muted 
             className="hidden" 
-            style={{ display: 'none' }}
+            style={{ display: 'none', position: 'absolute', width: 0, height: 0 }} 
         />
       )}
-      {nextItem?.type === 'image' && (
+      {(nextItem?.type === 'image') && (
         <img 
             src={nextItem.url} 
             className="hidden" 
-            style={{ display: 'none' }}
+            style={{ display: 'none', position: 'absolute', width: 0, height: 0 }}
         />
       )}
 
@@ -214,7 +218,7 @@ export default function LivePage({ params }: { params: Promise<{ id: string }> }
 
       {/* ARKA PLAN */}
       <div className="absolute inset-0 transition-all duration-1000 ease-in-out">
-        {activeItem?.type === 'message' ? (
+        {['message', 'text', 'audio'].includes(activeItem?.type) ? (
             <div className="w-full h-full bg-gradient-to-br from-indigo-900 via-purple-900 to-black animate-pulse" />
         ) : (
             <img 
@@ -234,8 +238,8 @@ export default function LivePage({ params }: { params: Promise<{ id: string }> }
             </div>
         ) : (
             <>
-                {/* A. MESAJ KARTI */}
-                {activeItem?.type === 'message' && (
+                {/* A. METİN KARTI */}
+                {(activeItem?.type === 'message' || activeItem?.type === 'text') && (
                     <div className="relative max-w-4xl w-full bg-white/10 backdrop-blur-xl border border-white/20 p-12 rounded-[3rem] shadow-2xl text-center animate-in zoom-in duration-500 slide-in-from-bottom-10">
                         <Quote size={64} className="text-indigo-400 mx-auto mb-6 opacity-80" />
                         <p className="text-4xl md:text-6xl font-bold text-white leading-tight mb-10 drop-shadow-lg font-serif italic">
@@ -253,15 +257,50 @@ export default function LivePage({ params }: { params: Promise<{ id: string }> }
                     </div>
                 )}
 
-                {/* B. FOTOĞRAF & VİDEO */}
-                {activeItem?.type !== 'message' && (
-                    <div className={`relative transition-all duration-700 ease-in-out bg-black rounded-3xl overflow-hidden shadow-[0_0_50px_rgba(0,0,0,0.5)] border-4 border-white/10
+                {/* B. SES KARTI (AUDIO) */}
+                {activeItem?.type === 'audio' && (
+                    <div className="relative max-w-3xl w-full bg-white/10 backdrop-blur-xl border border-white/20 p-16 rounded-[3rem] shadow-2xl text-center animate-in zoom-in duration-500 flex flex-col items-center">
+                        <div className="relative mb-10">
+                            <div className="absolute inset-0 bg-indigo-500 rounded-full blur-xl opacity-50 animate-pulse"></div>
+                            <div className="w-32 h-32 bg-gradient-to-tr from-indigo-600 to-purple-600 rounded-full flex items-center justify-center shadow-2xl relative z-10 border-4 border-white/10">
+                                <Mic size={64} className="text-white" />
+                            </div>
+                        </div>
+                        <div className="flex items-center gap-2 h-16 mb-10">
+                            {[...Array(10)].map((_, i) => (
+                                <div key={i} 
+                                    className="w-3 bg-white/80 rounded-full animate-[bounce_1s_infinite]" 
+                                    style={{ 
+                                        height: `${Math.random() * 100}%`, 
+                                        animationDelay: `${i * 0.1}s` 
+                                    }} 
+                                />
+                            ))}
+                        </div>
+                        <div className="text-center">
+                            <p className="text-5xl font-bold text-white mb-2">{activeItem.guestName}</p>
+                            <div className="inline-block bg-white/20 px-4 py-1 rounded-full border border-white/10">
+                                <p className="text-white/80 text-sm font-medium tracking-wider uppercase flex items-center gap-2">
+                                    <Mic size={14} /> Sesli Anı Bıraktı
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+                )}
+
+                {/* C. FOTOĞRAF & VİDEO */}
+                {(activeItem?.type === 'image' || activeItem?.type === 'video') && (
+                    <div 
+                        // KEY ÖNEMLİ: Her yeni medyada bu div'i yeniden oluştur. 
+                        // Böylece içindeki Video State'i (isVideoReady) otomatik sıfırlanır.
+                        key={activeItem.id} 
+                        className={`relative transition-all duration-700 ease-in-out bg-black rounded-3xl overflow-hidden shadow-[0_0_50px_rgba(0,0,0,0.5)] border-4 border-white/10
                         ${showInfoBar ? 'h-full max-h-[75vh] aspect-video' : 'h-full max-h-[95vh] w-auto aspect-auto'} 
                     `}>
                         {activeItem?.type === 'video' ? (
                             <div className="w-full h-full relative flex items-center justify-center bg-black">
                                 
-                                {/* Video Oynatıcı */}
+                                {/* 1. Video Oynatıcı */}
                                 <video 
                                     ref={videoRef}
                                     src={activeItem?.url} 
@@ -274,13 +313,13 @@ export default function LivePage({ params }: { params: Promise<{ id: string }> }
                                     onPlaying={() => setIsVideoReady(true)} 
                                 />
 
-                                {/* POSTER KATMANI (Video oynamaya başlayana kadar görünür) */}
+                                {/* 2. POSTER (Siyah ekran önleyici) */}
                                 <img 
                                     src={activeItem?.url + '#t=0.5'}
                                     className={`w-full h-full object-contain absolute inset-0 z-10 transition-opacity duration-300 ${isVideoReady ? 'opacity-0' : 'opacity-100'}`}
                                 />
 
-                                {/* Yükleniyor İkonu (En üstte) */}
+                                {/* 3. Yükleniyor İkonu */}
                                 {!isVideoReady && (
                                     <div className="absolute inset-0 flex items-center justify-center z-20">
                                         <Loader2 className="animate-spin text-white/80 drop-shadow-md" size={64} />
@@ -288,10 +327,10 @@ export default function LivePage({ params }: { params: Promise<{ id: string }> }
                                 )}
                             </div>
                         ) : (
-                            <img src={activeItem?.url} className="w-full h-full object-contain animate-in fade-in zoom-in duration-1000" key={currentIndex} />
+                            <img src={activeItem?.url} className="w-full h-full object-contain animate-in fade-in zoom-in duration-1000" />
                         )}
                         
-                        {/* ALT BİLGİ */}
+                        {/* Alt Bilgi */}
                         <div className="absolute bottom-0 left-0 right-0 p-6 bg-gradient-to-t from-black/90 via-black/50 to-transparent flex justify-between items-end z-30">
                             <p className="text-white text-2xl font-bold flex items-center gap-3 drop-shadow-md">
                                 <span className="w-10 h-10 bg-indigo-600 rounded-full flex items-center justify-center text-sm shadow-lg border border-white/20">
