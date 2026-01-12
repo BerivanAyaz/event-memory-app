@@ -27,8 +27,8 @@ export default function Dashboard() {
   const [loading, setLoading] = useState(true);
   const [eventData, setEventData] = useState<any>(null);
   const [photos, setPhotos] = useState<any[]>([]);
-  const [guestCount, setGuestCount] = useState(0); 
-
+  const [guestCount, setGuestCount] = useState<number | null>(null);
+  
   // Dashboard Navigasyon
   const [activeTab, setActiveTab] = useState<'overview' | 'design' | 'settings'>('overview');
   const [isUpdatingTheme, setIsUpdatingTheme] = useState(false);
@@ -288,7 +288,15 @@ export default function Dashboard() {
                         <div className="h-8 w-px bg-gray-100"></div>
                         <div className="flex items-center gap-3">
                             <div className="bg-green-50 p-2.5 rounded-lg text-green-600"><Users size={20} /></div>
-                         <div><p className="text-sm text-gray-500">Misafir</p><p className="text-2xl font-bold">{guestCount}</p></div>
+                         <div><p className="text-sm text-gray-500">Misafir</p>
+                         <p className="text-2xl font-bold">
+                        {guestCount === null ? (
+                            <Loader2 className="animate-spin h-5 w-5 text-gray-400" /> 
+                        ) : (
+                            guestCount
+                        )}
+                       </p>
+                         </div>
                         </div>
                     </div>
 
