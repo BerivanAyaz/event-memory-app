@@ -13,9 +13,11 @@ import {
   Trash2, User, Heart, X, AlertCircle, MessageSquare, 
   Send, Mic, Square, Play, Pause, Sparkles
 } from "lucide-react";
+
 import { THEMES } from "@/lib/themes";
 import { motion, AnimatePresence } from "framer-motion";
-
+import InstaCurator from "@/components/InstaCurator"; // YENİ
+import { RefreshCw, Wand2 } from "lucide-react"; // İkonlar için
 // =================================================================================================
 // 1. TİP TANIMLAMALARI VE YARDIMCI FONKSİYONLAR
 // =================================================================================================
@@ -249,7 +251,7 @@ export default function EventPage({ params }: { params: Promise<{ id: string }> 
   const [kvkkAccepted, setKvkkAccepted] = useState(false);
   const [showKvkkModal, setShowKvkkModal] = useState(false);
   const [isLoaded, setIsLoaded] = useState(false);
-  const [activeTab, setActiveTab] = useState<"feed" | "mine" | "guestbook">("feed");
+  const [activeTab, setActiveTab] = useState<"feed" | "mine" | "guestbook" | "curator">("feed");
   const [feedMedia, setFeedMedia] = useState<MediaItem[]>([]);
   const [myMedia, setMyMedia] = useState<MediaItem[]>([]);
   const [messages, setMessages] = useState<MessageItem[]>([]);
@@ -556,18 +558,22 @@ export default function EventPage({ params }: { params: Promise<{ id: string }> 
             {/* TABLAR */}
             <div className={`border-b sticky top-[68px] z-20 backdrop-blur-xl transition-colors duration-300 ${isDarkMode ? 'bg-black/60 border-white/5' : 'bg-white/90 border-gray-200'}`}>
                 <div className="flex justify-center max-w-md mx-auto px-2">
-                    {["feed", "guestbook", "mine"].map((tab) => (
+                    {["feed", "guestbook", "curator", "mine"].map((tab) => (
                         <button key={tab} onClick={() => setActiveTab(tab as any)} className={`flex-1 py-4 text-sm font-bold text-center border-b-2 transition-all flex items-center justify-center gap-2 relative overflow-hidden`} style={{ borderColor: activeTab === tab ? primaryColor : 'transparent', color: activeTab === tab ? primaryColor : (isDarkMode ? 'rgba(255,255,255,0.4)' : '#9CA3AF'), opacity: activeTab === tab ? 1 : 0.7 }}>
                             {tab === "feed" && <Globe size={18} />} {tab === "guestbook" && <MessageSquare size={18} />} {tab === "mine" && <User size={18} />}
-                            <span className="relative z-10">{tab === "feed" ? "Anı Akışı" : tab === "guestbook" ? "Defter" : "Benimkiler"}</span>
+                            <span className="relative z-10">{tab === "feed" ? "Anı Akışı" : tab === "guestbook" ? "Defter" : tab === "curator" ? "Küratör" : "Benimkiler"}</span>
                         </button>
                     ))}
                 </div>
             </div>
 
             {/* İÇERİK */}
+{/* İÇERİK */}
             <div className="px-3 py-6 max-w-7xl mx-auto min-h-[60vh]">
-                {activeTab !== 'guestbook' && (
+                
+                {/* 1. GALERİ VE BENİMKİLER (GRID) */}
+                {/* DİKKAT: Burayı activeTab !== 'guestbook' yerine bu hale getirdik */}
+                {(activeTab === 'feed' || activeTab === 'mine') && (
                     <motion.div className="columns-2 gap-3 space-y-3 pb-24">
                         <AnimatePresence mode="popLayout">
                         {displayList.length === 0 ? (
@@ -588,7 +594,6 @@ export default function EventPage({ params }: { params: Promise<{ id: string }> 
                             >
                                 {item.type === 'video' ? <video src={item.url + "#t=0.5"} className="w-full h-auto object-cover" /> : <img src={item.url} className="w-full h-auto object-cover" loading="lazy" />}
                                 
-                                {/* LIKE BUTONU GRID İÇİNE EKLENDİ */}
                                 <div className="absolute top-2 right-2 z-20" onClick={(e) => e.stopPropagation()}>
                                     <LikeButton item={item} deviceId={deviceId} handleLike={handleLike} isOverlay={true} isDarkMode={isDarkMode} />
                                 </div>
@@ -601,7 +606,16 @@ export default function EventPage({ params }: { params: Promise<{ id: string }> 
                     </motion.div>
                 )}
 
-                {/* DEFTER */}
+                {/* 2. INSTACURATOR (YENİ EKLEDİĞİMİZ KISIM) */}
+                {activeTab === 'curator' && (
+                    <InstaCurator 
+                        mediaList={feedMedia} 
+                        primaryColor={primaryColor} 
+                        isDarkMode={isDarkMode} 
+                    />
+                )}
+
+                {/* 3. DEFTER (GUESTBOOK) */}
                 {activeTab === 'guestbook' && (
                     <div className="max-w-md mx-auto space-y-4 pb-24">
                         {messages.length === 0 ? (
