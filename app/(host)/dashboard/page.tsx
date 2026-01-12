@@ -462,68 +462,181 @@ export default function Dashboard() {
              </div>
         )}
 
-        {/* --- TAB 3: AYARLAR (YENİ LINK ALANI EKLENDİ) --- */}
+       {/* --- TAB 3: AYARLAR (GÜNCELLENMİŞ PLAN TASARIMI) --- */}
         {activeTab === 'settings' && (
-            <div className="max-w-2xl mx-auto space-y-6 animate-in slide-in-from-bottom-4 duration-500">
-                <div className="bg-white p-6 rounded-xl border border-gray-200 shadow-sm">
-                    <h3 className="font-bold text-gray-800 mb-4 flex items-center gap-2"><CreditCard size={20}/> Üyelik Paketi</h3>
-                    <div className="flex items-center justify-between p-4 bg-gray-50 rounded-xl border border-gray-200">
-                        <div>
-                            <p className="font-bold text-gray-900 uppercase tracking-wide flex items-center gap-2">
-                                {eventData.tier === 'ultimate' && <Crown size={18} className="text-orange-500" fill="currentColor" />}
-                                {eventData.tier}
-                            </p>
-                            <p className="text-sm text-gray-500 mt-1">
-                                {eventData.tier === 'free' ? 'Standart özellikler.' : 'Tüm ultimate temalar ve özellikler aktif.'}
-                            </p>
+            <div className="max-w-6xl mx-auto space-y-8 animate-in slide-in-from-bottom-4 duration-500">
+                
+                <div className="text-center space-y-2 mb-8">
+                    <h2 className="text-3xl font-bold text-gray-900">Etkinliğiniz için en iyi planı seçin</h2>
+                    <p className="text-gray-500">İhtiyacınıza uygun özellikleri belirleyin ve anılarınızı ölümsüzleştirin.</p>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                    {/* PLAN 1: FREE (GÜNCELLENDİ) */}
+                    <div className={`bg-white rounded-2xl p-6 border-2 flex flex-col relative transition-all duration-300 hover:shadow-xl ${eventData.tier === 'free' ? 'border-indigo-600 ring-1 ring-indigo-600 shadow-lg' : 'border-gray-100'}`}>
+                        <div className="mb-4">
+                            <h3 className="text-lg font-bold text-gray-900">Free</h3>
+                            <p className="text-sm text-gray-500 mt-1">Küçük etkinlikler ve deneme için.</p>
                         </div>
-                        {eventData.tier !== 'ultimate' && (
-                            <button className="bg-gradient-to-r from-orange-500 to-red-500 text-white px-6 py-2 rounded-lg font-bold shadow-lg shadow-orange-200 hover:scale-105 transition-transform flex items-center gap-2">
-                                <Sparkles size={16} /> Ultimate'a Geç
-                            </button>
-                        )}
+                        <div className="mb-6">
+                            <span className="text-4xl font-bold text-gray-900">0₺</span>
+                            <span className="text-gray-400 text-sm">/etkinlik</span>
+                        </div>
+                        
+                        <button 
+                            disabled={eventData.tier === 'free'}
+                            className={`w-full py-3 rounded-xl font-bold text-sm mb-6 transition-colors ${eventData.tier === 'free' ? 'bg-gray-100 text-gray-400 cursor-default' : 'bg-indigo-50 text-indigo-600 hover:bg-indigo-100'}`}
+                        >
+                            {eventData.tier === 'free' ? 'Mevcut Plan' : 'Buna Geç'}
+                        </button>
+
+                        <div className="space-y-4 text-sm text-gray-600 flex-1">
+                            {/* Modül A: Temel */}
+                            <div className="flex items-start gap-3"><Check size={18} className="text-green-500 shrink-0" /> <span>QR ile Hızlı Misafir Girişi</span></div>
+                            <div className="flex items-start gap-3"><Check size={18} className="text-green-500 shrink-0" /> <span>Ortak Canlı Galeri</span></div>
+                            {/* Depolama & Video Limiti */}
+                            <div className="flex items-start gap-3"><Check size={18} className="text-green-500 shrink-0" /> <span><strong className="text-gray-900">2 GB</strong> Depolama Alanı</span></div>
+                            <div className="flex items-start gap-3"><Check size={18} className="text-green-500 shrink-0" /> <span>Fotoğraflar & max <strong>100 MB</strong>'lık videolar yükleme</span></div>
+                            {/* Modül D: İletişim */}
+                            <div className="flex items-start gap-3"><Check size={18} className="text-green-500 shrink-0" /> <span>Sesli & Yazılı Anı Defteri</span></div>
+                            {/* Modül H: InstaCurator */}
+                            <div className="flex items-start gap-3"><Check size={18} className="text-green-500 shrink-0" /> <span><strong>InstaCurator</strong> (Sosyal Medya Seçkisi)</span></div>
+                              
+                            <div className="flex items-start gap-3 bg-green-50 p-2 rounded-lg -mx-2">
+                                <Check size={18} className="text-green-500 shrink-0" /> 
+                                <span className="text-xs leading-tight">
+                                    <strong className="text-gray-900 block mb-1">Misafir İndirme (Ekstra):</strong>
+                                    Misafirler sabit ücretle (19₺) kendi arşivlerini indirebilir. Size maliyeti yoktur.
+                                </span>
+                            </div>
+                        </div>
+                    </div>
+
+                 {/* PLAN 2: ESSENTIAL (MİSAFİR ÖDEMELİ MODEL) */}
+                    <div className={`bg-white rounded-2xl p-6 border-2 flex flex-col relative transition-all duration-300 hover:shadow-xl ${eventData.tier === 'essential' ? 'border-indigo-600 ring-1 ring-indigo-600 shadow-lg' : 'border-gray-100'}`}>
+                         {eventData.tier === 'essential' && <div className="absolute top-0 right-0 bg-indigo-600 text-white text-[10px] font-bold px-2 py-1 rounded-bl-lg rounded-tr-lg">AKTİF</div>}
+                        <div className="mb-4">
+                            <h3 className="text-lg font-bold text-gray-900">Essential</h3>
+                            <p className="text-sm text-gray-500 mt-1">Geniş arşiv ve video desteği.</p>
+                        </div>
+                        <div className="mb-6">
+                            <span className="text-4xl font-bold text-gray-900">299₺</span>
+                            <span className="text-gray-400 text-sm">/ay</span>
+                        </div>
+
+                        <button 
+                             disabled={eventData.tier === 'essential'}
+                             className={`w-full py-3 rounded-xl font-bold text-sm mb-6 transition-colors ${eventData.tier === 'essential' ? 'bg-gray-100 text-gray-400 cursor-default' : 'bg-indigo-600 text-white hover:bg-indigo-700 shadow-lg shadow-indigo-200'}`}
+                        >
+                            {eventData.tier === 'essential' ? 'Mevcut Plan' : 'Yükselt'}
+                        </button>
+
+                        <div className="space-y-4 text-sm text-gray-600 flex-1">
+                            {/* Temel Özellikler */}
+                            <div className="flex items-start gap-3"><Check size={18} className="text-green-600 shrink-0 mt-0.5" /> <span>QR ile Hızlı Misafir Girişi</span></div>
+                            <div className="flex items-start gap-3"><Check size={18} className="text-green-600 shrink-0 mt-0.5" /> <span>Ortak Canlı Galeri</span></div>
+                            
+                            {/* Depolama & Video */}
+                            <div className="flex items-start gap-3"><Check size={18} className="text-indigo-600 shrink-0" /> <span><strong className="text-gray-900">20 GB</strong> Depolama Alanı</span></div>
+                            <div className="flex items-start gap-3"><Check size={18} className="text-indigo-600 shrink-0" /> <span>Fotoğraflar & max <strong>500 MB</strong>'lık videolar yükleme</span></div>
+                            
+                            {/* Diğer Modüller */}
+                            <div className="flex items-start gap-3"><Check size={18} className="text-green-600 shrink-0 mt-0.5" /> <span>Sesli & Yazılı Anı Defteri</span></div>
+                            <div className="flex items-start gap-3"><Check size={18} className="text-green-600 shrink-0 mt-0.5" /> <span><strong>InstaCurator</strong> (Sosyal Medya Seçkisi)</span></div>
+                           
+                            {/* İNDİRME POLİTİKASI (GÜNCELLENDİ) */}
+                            <div className="flex items-start gap-3 bg-indigo-50 p-2 rounded-lg -mx-2">
+                                <Check size={18} className="text-indigo-600 shrink-0 mt-0.5" /> 
+                                <span className="text-xs leading-tight">
+                                    <strong className="text-gray-900 block mb-1">Yönetici İndirme Hakkı:</strong>
+                                    Ayda 2 Kez Ücretsiz Tam ZIP
+                                </span>
+                            </div>
+                            
+                            <div className="flex items-start gap-3 bg-green-50 p-2 rounded-lg -mx-2">
+                                <Check size={18} className="text-indigo-600 shrink-0 mt-0.5" /> 
+                                <span className="text-xs leading-tight">
+                                    <strong className="text-gray-900 block mb-1">Misafir İndirme (Ekstra):</strong>
+                                    Misafirler sabit ücretle (49₺) kendi arşivlerini indirebilir. Size maliyeti yoktur.
+                                </span>
+                            </div>
+                            
+
+                            
+                        </div>
+                    </div>
+                    {/* PLAN 3: ULTIMATE (HENÜZ DÜZENLENMEDİ - AYNI KALDI) */}
+                    <div className={`bg-white rounded-2xl p-6 border-2 flex flex-col relative transition-all duration-300 hover:shadow-xl scale-105 z-10 ${eventData.tier === 'ultimate' ? 'border-orange-500 ring-1 ring-orange-500 shadow-xl' : 'border-orange-200'}`}>
+                        <div className="absolute top-0 inset-x-0 h-1 bg-gradient-to-r from-amber-400 to-orange-500 rounded-t-2xl"></div>
+                        <div className="absolute top-4 right-4 text-orange-500"><Crown size={24} fill="currentColor" /></div>
+                        
+                        <div className="mb-4">
+                            <h3 className="text-lg font-bold text-gray-900 flex items-center gap-2">Ultimate</h3>
+                            <p className="text-sm text-gray-500 mt-1">Sınırsız deneyim ve destek.</p>
+                        </div>
+                        <div className="mb-6">
+                            <span className="text-4xl font-bold text-gray-900">999₺</span>
+                            <span className="text-gray-400 text-sm">/etkinlik</span>
+                        </div>
+
+                        <button 
+                            disabled={eventData.tier === 'ultimate'}
+                            onClick={() => setShowUpgradeModal(true)}
+                            className={`w-full py-3 rounded-xl font-bold text-sm mb-6 transition-transform hover:scale-105 active:scale-95 ${eventData.tier === 'ultimate' ? 'bg-gray-100 text-gray-400 cursor-default' : 'bg-gradient-to-r from-amber-400 to-orange-500 text-white shadow-lg shadow-orange-200'}`}
+                        >
+                            {eventData.tier === 'ultimate' ? 'Mevcut Plan' : 'Ultimate\'a Geç'}
+                        </button>
+
+                        <div className="space-y-4 text-sm text-gray-600 flex-1">
+                            <div className="flex items-start gap-3"><Check size={18} className="text-orange-500 shrink-0" /> <span>Sınırsız Video & Fotoğraf</span></div>
+                            <div className="flex items-start gap-3"><Check size={18} className="text-orange-500 shrink-0" /> <span className="font-bold text-gray-900">Canlı Duvar (Live Wall)</span></div>
+                            <div className="flex items-start gap-3"><Check size={18} className="text-orange-500 shrink-0" /> <span>AI Özellikleri</span></div>
+                            <div className="flex items-start gap-3"><Check size={18} className="text-orange-500 shrink-0" /> <span>NFT Oluşturma</span></div>
+                            <div className="flex items-start gap-3"><Check size={18} className="text-orange-500 shrink-0" /> <span>Arşiv Kurtarma (Cold Storage)</span></div>
+                            <div className="flex items-start gap-3"><Check size={18} className="text-orange-500 shrink-0" /> <span>Özel Telefon Desteği</span></div>
+                        </div>
                     </div>
                 </div>
 
-                <div className="bg-white p-6 rounded-xl border border-gray-200 shadow-sm">
-                    <h3 className="font-bold text-gray-800 mb-4">QR Kod ve Link</h3>
-                    <div className="flex flex-col items-center justify-center p-6 bg-gray-50 rounded-xl border border-dashed border-gray-300">
-                         <QRCode value={`https://memoria.app/e/${eventData.id}`} size={160} />
-                         <p className="mt-4 text-sm text-gray-500">Misafirlerinizin girmesi için bu kodu masalara koyun.</p>
-                         <div className="flex gap-2 mt-4">
-                            <button className="text-xs bg-white border border-gray-300 px-3 py-1.5 rounded-lg hover:bg-gray-50">PNG İndir</button>
-                            <button className="text-xs bg-white border border-gray-300 px-3 py-1.5 rounded-lg hover:bg-gray-50">SVG İndir</button>
-                         </div>
-
-                         {/* YENİ: LINK PAYLAŞIM ALANI */}
-                         <div className="w-full mt-8 border-t pt-6">
-                            <label className="text-xs text-gray-500 font-bold uppercase tracking-wider mb-2 block text-left">Etkinlik Linki</label>
-                            <div className="flex gap-2">
-                                <div className="flex-1 bg-white border border-gray-300 rounded-lg px-4 py-2 text-sm text-gray-600 truncate flex items-center select-all">
-                                    <span className="truncate">{`${typeof window !== 'undefined' ? window.location.origin : ''}/e/${eventData.id}`}</span>
+                {/* QR KOD ALANI (AYNI KALDI) */}
+                <div className="bg-white p-8 rounded-xl border border-gray-200 shadow-sm mt-8">
+                    <h3 className="font-bold text-gray-800 mb-6 text-lg">QR Kod ve Bağlantı</h3>
+                    <div className="flex flex-col md:flex-row items-center gap-8">
+                        <div className="bg-gray-50 p-4 rounded-xl border border-dashed border-gray-300 shrink-0">
+                             <QRCode value={`https://memoria.app/e/${eventData.id}`} size={140} />
+                        </div>
+                        <div className="flex-1 w-full space-y-6">
+                            <div>
+                                <label className="text-xs text-gray-500 font-bold uppercase tracking-wider mb-2 block">Etkinlik Linki</label>
+                                <div className="flex gap-2">
+                                    <div className="flex-1 bg-gray-50 border border-gray-200 rounded-lg px-4 py-3 text-sm text-gray-600 truncate font-mono">
+                                        {`${typeof window !== 'undefined' ? window.location.origin : ''}/e/${eventData.id}`}
+                                    </div>
+                                    <button 
+                                        onClick={handleCopyLink}
+                                        className="bg-indigo-600 text-white px-6 py-2 rounded-lg font-bold text-sm hover:bg-indigo-700 transition-colors flex items-center gap-2"
+                                    >
+                                        {linkCopied ? <Check size={16} /> : <Copy size={16} />}
+                                        {linkCopied ? "Kopyalandı" : "Kopyala"}
+                                    </button>
                                 </div>
-                                <button 
-                                    onClick={handleCopyLink}
-                                    className="bg-indigo-600 text-white px-4 py-2 rounded-lg font-bold text-sm hover:bg-indigo-700 transition-colors flex items-center gap-2 min-w-[110px] justify-center"
-                                >
-                                    {linkCopied ? <Check size={16} /> : <Copy size={16} />}
-                                    {linkCopied ? "Kopyalandı" : "Kopyala"}
+                            </div>
+                            <div className="flex gap-3">
+                                <button className="text-sm font-medium text-gray-600 bg-white border border-gray-200 px-4 py-2 rounded-lg hover:bg-gray-50 transition-colors flex items-center gap-2">
+                                    <Download size={16}/> PNG İndir
                                 </button>
-                                <button 
-                                    onClick={() => window.open(`/e/${eventData.id}`, '_blank')}
-                                    className="bg-white border border-gray-300 text-gray-700 px-3 py-2 rounded-lg hover:bg-gray-50 transition-colors"
-                                    title="Yeni sekmede aç"
-                                >
-                                    <ExternalLink size={18} />
+                                <button className="text-sm font-medium text-gray-600 bg-white border border-gray-200 px-4 py-2 rounded-lg hover:bg-gray-50 transition-colors flex items-center gap-2">
+                                    <Download size={16}/> SVG İndir
+                                </button>
+                                <button onClick={() => window.open(`/e/${eventData.id}`, '_blank')} className="text-sm font-medium text-gray-600 bg-white border border-gray-200 px-4 py-2 rounded-lg hover:bg-gray-50 transition-colors flex items-center gap-2 ml-auto">
+                                    <ExternalLink size={16}/> Sayfayı Aç
                                 </button>
                             </div>
-                         </div>
-
+                        </div>
                     </div>
                 </div>
             </div>
         )}
-
       </main>
 
       {/* --- UPGRADE MODAL --- */}
