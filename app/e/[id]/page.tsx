@@ -498,21 +498,50 @@ export default function EventPage({ params }: { params: Promise<{ id: string }> 
                         <h1 className={`text-4xl font-bold ${activeTheme.fonts.heading} mb-3 leading-tight`}>{eventData?.eventName}</h1>
                         <p className="text-sm opacity-60 font-medium">Hoş geldin! Anılarını paylaşmaya başla.</p>
                     </div>
-                    <form onSubmit={handleLogin} className="space-y-6">
+                 <form onSubmit={handleLogin} className="space-y-6">
                         <div className="relative group">
-                            <User className="absolute left-5 top-1/2 -translate-y-1/2 opacity-40" size={20} />
-                            <input type="text" placeholder="Adınız Soyadınız" className={`w-full pl-14 pr-6 py-4 rounded-2xl border-2 outline-none transition-all duration-300 font-medium ${inputClass}`} style={{ '--tw-ring-color': primaryColor, borderColor: 'transparent' } as any} value={inputValue} onChange={(e) => setInputValue(e.target.value)} />
+                            {/* İkon: Dark modda beyaz, light modda gri */}
+                            <User className={`absolute left-5 top-1/2 -translate-y-1/2 transition-opacity group-focus-within:opacity-100 ${isDarkMode ? 'text-white/50' : 'text-gray-400'}`} size={20} />
+                            
+                            <input 
+                                type="text" 
+                                placeholder="Adınız Soyadınız" 
+                                className={`w-full pl-14 pr-6 py-4 rounded-2xl border-2 outline-none transition-all duration-300 font-medium ${inputClass}`}
+                                style={{ 
+                                    '--tw-ring-color': primaryColor, 
+                                    // ÖNEMLİ: Light modda gri bir sınır ekliyoruz ki kutu belli olsun
+                                    borderColor: isDarkMode ? 'rgba(255,255,255,0.1)' : '#E2E8F0' 
+                                } as any}
+                                value={inputValue} 
+                                onChange={(e) => setInputValue(e.target.value)} 
+                            />
                         </div>
+
                         <div className="flex items-start gap-3 px-2">
                             <div className="relative flex items-center">
-                                <input id="kvkk" type="checkbox" checked={kvkkAccepted} onChange={(e) => setKvkkAccepted(e.target.checked)} className="peer h-5 w-5 cursor-pointer rounded-md border border-gray-300" style={{ color: primaryColor }} />
+                                <input 
+                                    id="kvkk" type="checkbox" 
+                                    checked={kvkkAccepted} onChange={(e) => setKvkkAccepted(e.target.checked)} 
+                                    // Checkbox sınırları belirginleştirildi
+                                    className="peer h-5 w-5 cursor-pointer appearance-none rounded-md border-2 border-gray-300 checked:border-transparent checked:bg-current transition-all"
+                                    style={{ color: primaryColor }}
+                                />
                                 <Sparkles className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 opacity-0 peer-checked:opacity-100 text-white" size={12} />
                             </div>
-                            <label htmlFor="kvkk" className="text-xs opacity-70 cursor-pointer select-none leading-relaxed">
+                            <label htmlFor="kvkk" className={`text-xs cursor-pointer select-none leading-relaxed ${isDarkMode ? 'text-white/70' : 'text-gray-500'}`}>
                                 <button type="button" onClick={() => setShowKvkkModal(true)} className="font-bold hover:underline" style={{ color: isDarkMode ? 'white' : primaryColor }}>KVKK Metni</button>'ni okudum, kabul ediyorum.
                             </label>
                         </div>
-                        <button type="submit" disabled={!inputValue.trim() || !kvkkAccepted} className="w-full py-4 text-white font-bold text-lg rounded-2xl disabled:opacity-50 transition-all shadow-xl hover:scale-[1.02] active:scale-95" style={{ backgroundColor: primaryColor }}>Giriş Yap</button>
+
+                        <button 
+                            type="submit" 
+                            disabled={!inputValue.trim() || !kvkkAccepted} 
+                            // Buton artık temiz. Rengi primaryColor neyse o olacak.
+                            className="w-full py-4 text-white font-bold text-lg rounded-2xl disabled:opacity-50 disabled:cursor-not-allowed transition-all shadow-xl hover:shadow-2xl hover:-translate-y-1 active:translate-y-0 active:scale-95 flex items-center justify-center gap-2"
+                            style={{ backgroundColor: primaryColor }}
+                        >
+                            Giriş Yap
+                        </button>
                     </form>
                 </div>
             </main>

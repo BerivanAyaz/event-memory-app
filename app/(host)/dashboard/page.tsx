@@ -388,7 +388,8 @@ export default function Dashboard() {
                                 )}
                                 <div className="absolute bottom-4 left-4 z-20">
                                      <span className="bg-white/20 backdrop-blur-md text-white text-[10px] font-bold px-2 py-1 rounded border border-white/30 flex items-center gap-1">
-                                        <ImageIcon size={12} /> {theme.category}
+                                        {/* Temanın kendi ikonu varsa onu kullan, yoksa ImageIcon kullan */}
+{theme.icon ? <theme.icon size={12} /> : <ImageIcon size={12} />} {theme.category}
                                      </span>
                                 </div>
                                 {isLocked && (

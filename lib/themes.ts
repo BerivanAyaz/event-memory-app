@@ -1,14 +1,33 @@
+import { Sparkles, Palette, Gem, Leaf, Mountain, Flower, Lightbulb, Terminal, Crown, Moon, Sun, Aperture } from "lucide-react";
+
+export interface Theme {
+  id: string;
+  name: string;
+  category: string;
+  description: string;
+  colors: [string, string, string]; // [Background, Primary, Accent]
+  previewImage: string;
+  fonts: { heading: string; body: string; };
+  isUltimate: boolean;
+  icon?: any;
+}
 
 export const THEMES = [
+// 1. GÜNCELLENMİŞ TEMA: MINIMALIST STUDIO (SOFT SKY VERSION)
   { 
-    id: 'modern-indigo', 
-    name: 'Modern Indigo', 
-    category: 'Varsayılan',
-    description: 'Indigo mavisinin güven veren tonlarıyla profesyonel ve modern bir başlangıç.',
-    colors: ['#4F46E5', '#FFFFFF', '#F8FAFC'],
-    previewImage: 'https://images.unsplash.com/photo-1557683316-973673baf926?w=800&auto=format&fit=crop&q=60&ixlib=rb-4.0.3',
-    fonts: { heading: 'font-sans', body: 'font-sans' },
-    isUltimate: false 
+    id: 'modern-breeze', 
+    name: 'Modern Breeze', 
+    category: 'Modern', 
+    description: 'Alice Blue zemin üzerinde ferah gökyüzü mavisi ve yumuşak gri tonlarıyla aydınlık bir teknoloji estetiği.',
+    // YENİ RENKLER: 
+    // 1. Zemin: #F0F4F8 (Alice Blue - Hafif mavimsi beyaz) [Rapor Seçenek C]
+    // 2. Buton: #0EA5E9 (Sky Blue - Beğendiğin mavi tonu artık ana buton rengi)
+    // 3. Metin: #334155 (Slate 700 - Siyah yerine yumuşak, soğuk bir gri)
+    colors: ['#F0F4F8', '#0EA5E9', '#334155'], 
+    previewImage: '/themes/modern-breeze.png', 
+    fonts: { heading: 'font-montserrat', body: 'font-inter' },
+    isUltimate: false,
+    icon: Aperture 
   },
   { 
     id: 'boho-sage', 
@@ -18,7 +37,8 @@ export const THEMES = [
     colors: ['#F5F2EA', '#7C9A92', '#4A5D56'], 
     previewImage: '/themes/boho-sage.png',
     fonts: { heading: 'font-playfair', body: 'font-lato' },
-    isUltimate: true
+    isUltimate: true,
+    icon: Leaf
   },
   { 
     id: 'royal-luxury', 
@@ -28,7 +48,8 @@ export const THEMES = [
     colors: ['#1A0B2E', '#D4AF37', '#F3E5AB'],
     previewImage: 'themes/royal-luxury.png',
     fonts: { heading: 'font-cinzel', body: 'font-montserrat' },
-    isUltimate: true
+    isUltimate: true,
+    icon: Crown
   },
   { 
     id: 'summit-blue', 
@@ -38,7 +59,8 @@ export const THEMES = [
     colors: ['#F8FAFC', '#0F172A', '#3B82F6'],
     previewImage: 'themes/summit-blue.png',
     fonts: { heading: 'font-sans', body: 'font-sans' },
-    isUltimate: true
+    isUltimate: true,
+    icon: Mountain
   },
   { 
     id: 'neon-nights', 
@@ -48,7 +70,8 @@ export const THEMES = [
     colors: ['#050505', '#FF00FF', '#00FFFF'],
     previewImage: 'themes/neon-nights.png',
     fonts: { heading: 'font-orbitron', body: 'font-exo2' },
-    isUltimate: true
+    isUltimate: true,
+    icon: Lightbulb
   },
   { 
     id: 'blush-bloom', 
@@ -58,7 +81,8 @@ export const THEMES = [
     colors: ['#FFF0F5', '#E6AAC4', '#8E7CC3'],
     previewImage: 'themes/blush-bloom.png',
     fonts: { heading: 'font-dancing', body: 'font-quicksand' },
-    isUltimate: true
+    isUltimate: true,
+    icon: Flower
   },
   { 
     id: 'crimson-gala', 
@@ -68,7 +92,8 @@ export const THEMES = [
     colors: ['#660000', '#FFD700', '#FFFDD0'],
     previewImage: 'themes/crimson-gala.png',
     fonts: { heading: 'font-abhaya', body: 'font-source' },
-    isUltimate: true
+    isUltimate: true,
+    icon: Sparkles
   },
   { 
     id: 'tech-terminal', 
@@ -78,6 +103,7 @@ export const THEMES = [
     colors: ['#0D1117', '#00FF41', '#C9D1D9'],
     previewImage: 'themes/tech-terminal.png',
     fonts: { heading: 'font-mono', body: 'font-mono' },
-    isUltimate: true
+    isUltimate: true,
+    icon: Terminal
   },
 ];
