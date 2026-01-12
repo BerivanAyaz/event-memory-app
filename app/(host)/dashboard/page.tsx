@@ -27,7 +27,8 @@ export default function Dashboard() {
   const [loading, setLoading] = useState(true);
   const [eventData, setEventData] = useState<any>(null);
   const [photos, setPhotos] = useState<any[]>([]);
-  
+  const [guestCount, setGuestCount] = useState(0); 
+
   // Dashboard Navigasyon
   const [activeTab, setActiveTab] = useState<'overview' | 'design' | 'settings'>('overview');
   const [isUpdatingTheme, setIsUpdatingTheme] = useState(false);
@@ -73,6 +74,15 @@ export default function Dashboard() {
                     }));
                     setPhotos(fetchedPhotos);
                 });
+                // MİSAFİR SAYISI SORGUSU (YENİ)
+                    const guestsQuery = query(
+                        collection(db, "guests"),
+                        where("eventId", "==", eventId)
+                    );
+
+                    onSnapshot(guestsQuery, (snapshot) => {
+                        setGuestCount(snapshot.size); 
+                    });
             }
         } catch (error) {
             console.error("Veri hatası:", error);
@@ -278,7 +288,7 @@ export default function Dashboard() {
                         <div className="h-8 w-px bg-gray-100"></div>
                         <div className="flex items-center gap-3">
                             <div className="bg-green-50 p-2.5 rounded-lg text-green-600"><Users size={20} /></div>
-                            <div><p className="text-sm text-gray-500">Misafir</p><p className="text-2xl font-bold">-</p></div>
+                         <div><p className="text-sm text-gray-500">Misafir</p><p className="text-2xl font-bold">{guestCount}</p></div>
                         </div>
                     </div>
 
