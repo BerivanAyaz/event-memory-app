@@ -50,7 +50,7 @@ const formatTime = (seconds: number) => {
 };
 
 // =================================================================================================
-// 2. GÖRSEL BİLEŞENLER (VISUAL LAYER - FRAMER MOTION ANIMATIONS)
+// 2. GÖRSEL BİLEŞENLER (VISUAL LAYER - FRAMER MOTION & CANVAS)
 // =================================================================================================
 
 // 1. CRIMSON GALA: Altın Konfeti
@@ -201,7 +201,7 @@ const BlushBackground = () => (
   </div>
 );
 
-// 6. NEON & TECH (CSS Destekli - Scrollbar Fixed)
+// 6. NEON NIGHTS (CSS Destekli - Scrollbar Fixed)
 const NeonBackground = () => (
   <div className="fixed inset-0 overflow-hidden bg-black pointer-events-none z-0">
     <div className="absolute inset-0 opacity-20 perspective-500">
@@ -211,12 +211,74 @@ const NeonBackground = () => (
   </div>
 );
 
-const TechBackground = () => (
-  <div className="fixed inset-0 overflow-hidden bg-[#0D1117] pointer-events-none z-0">
-    <div className="absolute inset-0 bg-[linear-gradient(rgba(0,255,65,0.05)_1px,transparent_1px),linear-gradient(90deg,rgba(0,255,65,0.05)_1px,transparent_1px)] bg-[size:20px_20px]"></div>
-    <div className="absolute inset-0 bg-gradient-to-b from-transparent via-[#0D1117]/50 to-[#0D1117]"></div>
-  </div>
-);
+// 7. TECH TERMINAL: MATRIX DIGITAL RAIN (CANVAS)
+const TechBackground = () => {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    let width = window.innerWidth;
+    let height = window.innerHeight;
+    canvas.width = width;
+    canvas.height = height;
+
+    const columns = Math.floor(width / 20); // 20px font size
+    const drops: number[] = [];
+    for (let i = 0; i < columns; i++) {
+      drops[i] = 1;
+    }
+
+    const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789@#$%^&*";
+
+    const draw = () => {
+      // Yarı saydam siyah arka plan (iz bırakma efekti için)
+      ctx.fillStyle = 'rgba(13, 17, 23, 0.05)';
+      ctx.fillRect(0, 0, width, height);
+
+      ctx.fillStyle = '#0F0'; // Matrix Yeşili
+      ctx.font = '15px monospace';
+
+      for (let i = 0; i < drops.length; i++) {
+        const text = chars.charAt(Math.floor(Math.random() * chars.length));
+        ctx.fillText(text, i * 20, drops[i] * 20);
+
+        if (drops[i] * 20 > height && Math.random() > 0.975) {
+          drops[i] = 0;
+        }
+        drops[i]++;
+      }
+    };
+
+    const interval = setInterval(draw, 50);
+
+    const handleResize = () => {
+      width = window.innerWidth;
+      height = window.innerHeight;
+      canvas.width = width;
+      canvas.height = height;
+    };
+
+    window.addEventListener('resize', handleResize);
+
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener('resize', handleResize);
+    };
+  }, []);
+
+  return (
+    <div className="fixed inset-0 overflow-hidden bg-[#0D1117] pointer-events-none z-0">
+      <canvas ref={canvasRef} className="absolute inset-0 w-full h-full opacity-30" />
+      {/* Yazıların okunması için hafif bir gradyan overlay */}
+      <div className="absolute inset-0 bg-gradient-to-b from-transparent via-[#0D1117]/60 to-[#0D1117]"></div>
+    </div>
+  );
+};
 
 // --- TEMA LAYOUT WRAPPER ---
 const ThemeLayout = ({ themeId, children }: { themeId: string, children: React.ReactNode }) => {
@@ -673,7 +735,12 @@ export default function EventPage({ params }: { params: Promise<{ id: string }> 
             <motion.div className="fixed inset-0 z-[60] bg-black/95 backdrop-blur-2xl flex items-center justify-center p-4" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setSelectedMedia(null)}>
                 <button className="absolute top-6 right-6 text-white/70 hover:text-white p-3 z-50 rounded-full bg-white/5"><X size={28} /></button>
                 {selectedMedia.deviceId === deviceId && (
-                    <button onClick={(e) => { e.stopPropagation(); handleDeleteRequest(selectedMedia); }} className="absolute top-6 left-6 text-red-100 hover:text-white bg-red-600/20 hover:bg-red-600/40 p-3 rounded-full z-50 cursor-pointer"><Trash2 size={24} /></button>
+                    <button 
+                        onClick={(e) => { e.stopPropagation(); handleDeleteRequest(selectedMedia); }} 
+                        className="absolute top-6 left-6 text-red-100 hover:text-white bg-red-600/20 hover:bg-red-600/40 p-3 rounded-full z-50 cursor-pointer"
+                    >
+                        <Trash2 size={24} />
+                    </button>
                 )}
                 <div className="relative max-w-5xl max-h-[80vh] w-full flex items-center justify-center shadow-2xl" onClick={(e) => e.stopPropagation()}>
                     {selectedMedia.type === 'video' ? <video src={selectedMedia.url} className="max-w-full max-h-[80vh] rounded-2xl" controls autoPlay /> : <img src={selectedMedia.url} className="max-w-full max-h-[80vh] object-contain rounded-2xl" />}
