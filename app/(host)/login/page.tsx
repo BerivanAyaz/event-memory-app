@@ -67,11 +67,11 @@ export default function Login() {
         <form onSubmit={handleLogin} className="space-y-4">
           <div>
             <label className="block text-sm font-medium text-gray-700">E-Posta</label>
-            <input type="email" required className="mt-1 w-full p-3 border rounded-xl" value={email} onChange={(e) => setEmail(e.target.value)} />
+            <input type="email" required className="mt-1 w-full p-3 border rounded-xl text-gray-700" value={email} onChange={(e) => setEmail(e.target.value)} />
           </div>
           <div>
             <label className="block text-sm font-medium text-gray-700">Şifre</label>
-            <input type="password" required className="mt-1 w-full p-3 border rounded-xl" value={password} onChange={(e) => setPassword(e.target.value)} />
+            <input type="password" required className="mt-1 w-full p-3 border rounded-xl text-gray-700" value={password} onChange={(e) => setPassword(e.target.value)} />
           </div>
 
           <button type="submit" className="w-full bg-black text-white py-3 rounded-xl font-bold hover:bg-gray-800 transition">

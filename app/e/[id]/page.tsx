@@ -3,7 +3,7 @@
 import { useState, useEffect, useRef, use } from "react";
 import { db, storage } from "@/lib/firebase"; 
 import { 
-  collection, addDoc, deleteDoc, doc, getDoc, updateDoc, 
+  collection, addDoc, deleteDoc, doc, getDoc, updateDoc, setDoc,
   arrayUnion, arrayRemove, increment, serverTimestamp, 
   query, where, orderBy, onSnapshot 
 } from "firebase/firestore";
@@ -17,7 +17,7 @@ import { THEMES } from "@/lib/themes";
 import { motion, AnimatePresence } from "framer-motion";
 
 // =================================================================================================
-// 1. TİP TANIMLAMALARI VE YARDIMCI FONKSİYONLAR (GLOBAL SCOPE)
+// 1. TİP TANIMLAMALARI VE YARDIMCI FONKSİYONLAR
 // =================================================================================================
 
 interface MediaItem {
@@ -50,10 +50,10 @@ const formatTime = (seconds: number) => {
 };
 
 // =================================================================================================
-// 2. GÖRSEL BİLEŞENLER (VISUAL LAYER - FRAMER MOTION & CANVAS)
+// 2. GÖRSEL BİLEŞENLER (VISUAL LAYER)
 // =================================================================================================
 
-// 1. CRIMSON GALA: Altın Konfeti
+// 1. CRIMSON GALA
 const CrimsonBackground = () => (
   <div className="fixed inset-0 overflow-hidden pointer-events-none z-0">
     <div className="absolute top-0 left-1/2 -translate-x-1/2 w-full h-[600px] bg-red-600/30 blur-[150px] rounded-full mix-blend-screen" />
@@ -62,29 +62,15 @@ const CrimsonBackground = () => (
         key={i}
         className="absolute bg-yellow-400 shadow-[0_0_6px_rgba(255,215,0,0.6)]"
         initial={{ y: -20, x: Math.random() * 100 + "%", opacity: 0, rotate: 0 }}
-        animate={{ 
-          y: "110vh", 
-          x: `calc(${Math.random() * 100}% + ${Math.random() * 100 - 50}px)`, 
-          opacity: [0, 1, 1, 0],
-          rotate: 360 
-        }}
-        transition={{ 
-          duration: Math.random() * 5 + 5, 
-          repeat: Infinity, 
-          ease: "linear",
-          delay: Math.random() * 5 
-        }}
-        style={{
-          width: Math.random() * 6 + 4,
-          height: Math.random() * 8 + 4,
-          borderRadius: Math.random() > 0.5 ? '50%' : '2px'
-        }}
+        animate={{ y: "110vh", x: `calc(${Math.random() * 100}% + ${Math.random() * 100 - 50}px)`, opacity: [0, 1, 1, 0], rotate: 360 }}
+        transition={{ duration: Math.random() * 5 + 5, repeat: Infinity, ease: "linear", delay: Math.random() * 5 }}
+        style={{ width: Math.random() * 6 + 4, height: Math.random() * 8 + 4, borderRadius: Math.random() > 0.5 ? '50%' : '2px' }}
       />
     ))}
   </div>
 );
 
-// 2. ROYAL LUXURY: Altın Işıltısı (Sparkles)
+// 2. ROYAL LUXURY
 const RoyalBackground = () => (
   <div className="fixed inset-0 overflow-hidden pointer-events-none z-0">
     <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,_var(--tw-gradient-stops))] from-amber-500/10 via-transparent to-transparent" />
@@ -93,56 +79,23 @@ const RoyalBackground = () => (
         key={i}
         className="absolute bg-yellow-200 rounded-full blur-[0.5px]"
         initial={{ opacity: 0, scale: 0 }}
-        animate={{ 
-          opacity: [0, 1, 0], 
-          scale: [0, 1.5, 0],
-          rotate: [0, 45, 0]
-        }}
-        transition={{ 
-          duration: Math.random() * 2 + 1, 
-          repeat: Infinity, 
-          repeatDelay: Math.random() * 3,
-          ease: "easeInOut"
-        }}
-        style={{
-          top: Math.random() * 100 + "%",
-          left: Math.random() * 100 + "%",
-          width: Math.random() * 4 + 2 + "px",
-          height: Math.random() * 4 + 2 + "px",
-          boxShadow: "0 0 6px 2px rgba(255, 215, 0, 0.4)"
-        }}
+        animate={{ opacity: [0, 1, 0], scale: [0, 1.5, 0], rotate: [0, 45, 0] }}
+        transition={{ duration: Math.random() * 2 + 1, repeat: Infinity, repeatDelay: Math.random() * 3, ease: "easeInOut" }}
+        style={{ top: Math.random() * 100 + "%", left: Math.random() * 100 + "%", width: Math.random() * 4 + 2 + "px", height: Math.random() * 4 + 2 + "px", boxShadow: "0 0 6px 2px rgba(255, 215, 0, 0.4)" }}
       />
     ))}
   </div>
 );
 
-// 3. BOHO SAGE: Morphing Blobs (Suluboya Efekti)
+// 3. BOHO SAGE
 const BohoBackground = () => (
   <div className="fixed inset-0 overflow-hidden pointer-events-none z-0">
-    <motion.div 
-      className="absolute top-[-10%] left-[-10%] w-[60vw] h-[60vw] bg-[#7C9A92]/20 blur-[80px] rounded-full mix-blend-multiply"
-      animate={{ 
-        scale: [1, 1.2, 1], 
-        x: [0, 30, 0], 
-        y: [0, -30, 0],
-        rotate: [0, 10, 0]
-      }}
-      transition={{ duration: 15, repeat: Infinity, ease: "easeInOut" }}
-    />
-    <motion.div 
-      className="absolute bottom-[-10%] right-[-10%] w-[50vw] h-[50vw] bg-[#E8E4D9]/40 blur-[80px] rounded-full mix-blend-multiply"
-      animate={{ 
-        scale: [1, 1.3, 1], 
-        x: [0, -40, 0], 
-        y: [0, 40, 0],
-        rotate: [0, -15, 0]
-      }}
-      transition={{ duration: 18, repeat: Infinity, ease: "easeInOut" }}
-    />
+    <motion.div className="absolute top-[-10%] left-[-10%] w-[60vw] h-[60vw] bg-[#7C9A92]/20 blur-[80px] rounded-full mix-blend-multiply" animate={{ scale: [1, 1.2, 1], x: [0, 30, 0], y: [0, -30, 0], rotate: [0, 10, 0] }} transition={{ duration: 15, repeat: Infinity, ease: "easeInOut" }} />
+    <motion.div className="absolute bottom-[-10%] right-[-10%] w-[50vw] h-[50vw] bg-[#E8E4D9]/40 blur-[80px] rounded-full mix-blend-multiply" animate={{ scale: [1, 1.3, 1], x: [0, -40, 0], y: [0, 40, 0], rotate: [0, -15, 0] }} transition={{ duration: 18, repeat: Infinity, ease: "easeInOut" }} />
   </div>
 );
 
-// 4. SUMMIT BLUE: Data Flow (Yükselen Kareler)
+// 4. SUMMIT BLUE
 const SummitBackground = () => (
   <div className="fixed inset-0 overflow-hidden pointer-events-none z-0">
     <div className="absolute inset-0 bg-[linear-gradient(to_right,#cbd5e1_1px,transparent_1px),linear-gradient(to_bottom,#cbd5e1_1px,transparent_1px)] bg-[size:40px_40px] opacity-10" />
@@ -152,24 +105,14 @@ const SummitBackground = () => (
         className="absolute border border-blue-400/30 bg-blue-500/5 backdrop-blur-[1px]"
         initial={{ y: "110vh", opacity: 0 }}
         animate={{ y: "-10vh", opacity: [0, 0.6, 0] }}
-        transition={{ 
-          duration: Math.random() * 10 + 10, 
-          repeat: Infinity, 
-          ease: "linear",
-          delay: Math.random() * 10
-        }}
-        style={{
-          left: Math.random() * 100 + "%",
-          width: Math.random() * 40 + 20 + "px",
-          height: Math.random() * 40 + 20 + "px",
-          borderRadius: "4px"
-        }}
+        transition={{ duration: Math.random() * 10 + 10, repeat: Infinity, ease: "linear", delay: Math.random() * 10 }}
+        style={{ left: Math.random() * 100 + "%", width: Math.random() * 40 + 20 + "px", height: Math.random() * 40 + 20 + "px", borderRadius: "4px" }}
       />
     ))}
   </div>
 );
 
-// 5. BLUSH & BLOOM: Falling Petals (Yapraklar)
+// 5. BLUSH & BLOOM
 const BlushBackground = () => (
   <div className="fixed inset-0 overflow-hidden pointer-events-none z-0">
     <div className="absolute inset-0 bg-gradient-to-b from-transparent via-rose-100/30 to-rose-200/20" />
@@ -178,30 +121,15 @@ const BlushBackground = () => (
         key={i}
         className="absolute rounded-tl-2xl rounded-br-2xl shadow-sm"
         initial={{ y: -20, x: Math.random() * 100 + "%", opacity: 0, rotate: 0 }}
-        animate={{ 
-          y: "110vh", 
-          x: ["0px", "50px", "-50px", "0px"], 
-          opacity: [0, 0.8, 0],
-          rotate: 360 
-        }}
-        transition={{ 
-          duration: Math.random() * 8 + 8, 
-          repeat: Infinity, 
-          ease: "linear",
-          delay: Math.random() * 5,
-          x: { duration: 4, repeat: Infinity, repeatType: "reverse", ease: "easeInOut" }
-        }}
-        style={{
-          backgroundColor: i % 2 === 0 ? '#FECDD3' : '#FFF0F5',
-          width: Math.random() * 15 + 10 + "px",
-          height: Math.random() * 15 + 10 + "px",
-        }}
+        animate={{ y: "110vh", x: ["0px", "50px", "-50px", "0px"], opacity: [0, 0.8, 0], rotate: 360 }}
+        transition={{ duration: Math.random() * 8 + 8, repeat: Infinity, ease: "linear", delay: Math.random() * 5, x: { duration: 4, repeat: Infinity, repeatType: "reverse", ease: "easeInOut" } }}
+        style={{ backgroundColor: i % 2 === 0 ? '#FECDD3' : '#FFF0F5', width: Math.random() * 15 + 10 + "px", height: Math.random() * 15 + 10 + "px" }}
       />
     ))}
   </div>
 );
 
-// 6. NEON NIGHTS (CSS Destekli - Scrollbar Fixed)
+// 6. NEON NIGHTS
 const NeonBackground = () => (
   <div className="fixed inset-0 overflow-hidden bg-black pointer-events-none z-0">
     <div className="absolute inset-0 opacity-20 perspective-500">
@@ -211,76 +139,40 @@ const NeonBackground = () => (
   </div>
 );
 
-// 7. TECH TERMINAL: MATRIX DIGITAL RAIN (CANVAS)
+// 7. TECH TERMINAL (CANVAS)
 const TechBackground = () => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-
   useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-
-    let width = window.innerWidth;
-    let height = window.innerHeight;
-    canvas.width = width;
-    canvas.height = height;
-
-    const columns = Math.floor(width / 20); // 20px font size
-    const drops: number[] = [];
-    for (let i = 0; i < columns; i++) {
-      drops[i] = 1;
-    }
-
+    const canvas = canvasRef.current; if (!canvas) return;
+    const ctx = canvas.getContext('2d'); if (!ctx) return;
+    let width = window.innerWidth; let height = window.innerHeight;
+    canvas.width = width; canvas.height = height;
+    const columns = Math.floor(width / 20);
+    const drops: number[] = []; for (let i = 0; i < columns; i++) drops[i] = 1;
     const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789@#$%^&*";
-
     const draw = () => {
-      // Yarı saydam siyah arka plan (iz bırakma efekti için)
-      ctx.fillStyle = 'rgba(13, 17, 23, 0.05)';
-      ctx.fillRect(0, 0, width, height);
-
-      ctx.fillStyle = '#0F0'; // Matrix Yeşili
-      ctx.font = '15px monospace';
-
+      ctx.fillStyle = 'rgba(13, 17, 23, 0.05)'; ctx.fillRect(0, 0, width, height);
+      ctx.fillStyle = '#0F0'; ctx.font = '15px monospace';
       for (let i = 0; i < drops.length; i++) {
         const text = chars.charAt(Math.floor(Math.random() * chars.length));
         ctx.fillText(text, i * 20, drops[i] * 20);
-
-        if (drops[i] * 20 > height && Math.random() > 0.975) {
-          drops[i] = 0;
-        }
+        if (drops[i] * 20 > height && Math.random() > 0.975) drops[i] = 0;
         drops[i]++;
       }
     };
-
     const interval = setInterval(draw, 50);
-
-    const handleResize = () => {
-      width = window.innerWidth;
-      height = window.innerHeight;
-      canvas.width = width;
-      canvas.height = height;
-    };
-
+    const handleResize = () => { width = window.innerWidth; height = window.innerHeight; canvas.width = width; canvas.height = height; };
     window.addEventListener('resize', handleResize);
-
-    return () => {
-      clearInterval(interval);
-      window.removeEventListener('resize', handleResize);
-    };
+    return () => { clearInterval(interval); window.removeEventListener('resize', handleResize); };
   }, []);
-
   return (
     <div className="fixed inset-0 overflow-hidden bg-[#0D1117] pointer-events-none z-0">
       <canvas ref={canvasRef} className="absolute inset-0 w-full h-full opacity-30" />
-      {/* Yazıların okunması için hafif bir gradyan overlay */}
       <div className="absolute inset-0 bg-gradient-to-b from-transparent via-[#0D1117]/60 to-[#0D1117]"></div>
     </div>
   );
 };
 
-// --- TEMA LAYOUT WRAPPER ---
 const ThemeLayout = ({ themeId, children }: { themeId: string, children: React.ReactNode }) => {
     const activeTheme = THEMES.find(t => t.id === themeId) || THEMES[0];
     const [bgColor] = activeTheme.colors;
@@ -299,17 +191,15 @@ const ThemeLayout = ({ themeId, children }: { themeId: string, children: React.R
     );
 }
 
-// --- UI BİLEŞENLERİ (AUDIO PLAYER & LIKE) ---
+// --- UI BİLEŞENLERİ ---
 const AudioPlayer = ({ url, duration, primaryColor, isDarkMode }: { url: string, duration?: number, primaryColor: string, isDarkMode: boolean }) => {
     const [playing, setPlaying] = useState(false);
     const audioRef = useRef<HTMLAudioElement>(null);
-  
     const togglePlay = () => {
         if (!audioRef.current) return;
         if (playing) { audioRef.current.pause(); } else { audioRef.current.play(); }
         setPlaying(!playing);
     };
-  
     return (
         <div className={`flex items-center gap-3 rounded-xl p-3 pr-4 border w-fit mt-2 transition-all ${isDarkMode ? 'bg-white/10 border-white/10 hover:bg-white/15' : 'bg-gray-50 border-gray-200 hover:bg-gray-100'}`}>
             <button type="button" onClick={(e) => { e.stopPropagation(); togglePlay(); }} style={{ backgroundColor: primaryColor }} className="w-10 h-10 flex items-center justify-center rounded-full text-white hover:opacity-90 transition shadow-lg active:scale-95">
@@ -329,15 +219,22 @@ const AudioPlayer = ({ url, duration, primaryColor, isDarkMode }: { url: string,
 const LikeButton = ({ item, deviceId, handleLike, isOverlay = false, isDarkMode }: any) => {
     const isLiked = item.likes?.includes(deviceId);
     return (
-        <button onClick={(e) => handleLike(e, item)} className={`flex items-center gap-1.5 transition-all duration-300 active:scale-75 z-20 group ${isOverlay ? "bg-black/30 backdrop-blur-md px-3 py-1.5 rounded-full text-white hover:bg-black/50 border border-white/10" : `${isDarkMode ? 'bg-white/5 border-white/10 text-white' : 'bg-white border-gray-100 text-gray-700'} px-4 py-2 rounded-full border hover:shadow-md`}`}>
-            <Heart size={isOverlay ? 16 : 20} className={`transition-all duration-300 ${isLiked ? "fill-red-500 text-red-500 scale-110" : "text-current group-hover:scale-110"}`} />
+        <button 
+            onClick={(e) => handleLike(e, item)} 
+            className={`flex items-center gap-1.5 transition-all duration-200 active:scale-90 z-20 group
+            ${isOverlay 
+                ? "bg-black/40 backdrop-blur-md px-3 py-1.5 rounded-full text-white hover:bg-black/60 border border-white/10" 
+                : `${isDarkMode ? 'bg-white/10 border-white/10 text-white hover:bg-white/20' : 'bg-white border-gray-100 text-gray-700 hover:bg-gray-50'} px-3 py-1.5 rounded-full border shadow-sm`
+            }`}
+        >
+            <Heart size={isOverlay ? 16 : 18} className={`transition-all duration-300 ${isLiked ? "fill-red-500 text-red-500 scale-110" : "text-current group-hover:scale-110"}`} />
             <span className={`font-bold ${isOverlay ? "text-xs" : "text-sm"}`}>{item.likeCount || 0}</span>
         </button>
     );
 }
 
 // =================================================================================================
-// 3. ANA SAYFA MANTIĞI (FUNCTIONAL LAYER)
+// 3. ANA SAYFA MANTIĞI
 // =================================================================================================
 
 export default function EventPage({ params }: { params: Promise<{ id: string }> }) {
@@ -372,6 +269,9 @@ export default function EventPage({ params }: { params: Promise<{ id: string }> 
   const [messageToDelete, setMessageToDelete] = useState<string | null>(null);
   const [mediaToDelete, setMediaToDelete] = useState<MediaItem | null>(null); 
   const fileInputRef = useRef<HTMLInputElement>(null);
+  
+  // Like Spam Önleyici State
+  const [processingLikes, setProcessingLikes] = useState<Set<string>>(new Set());
 
   // Tema
   const activeTheme = eventData ? (THEMES.find(t => t.id === eventData.theme) || THEMES[0]) : THEMES[0];
@@ -415,12 +315,38 @@ export default function EventPage({ params }: { params: Promise<{ id: string }> 
     return () => { unsubFeed(); unsubMine(); unsubMessages(); };
   }, [eventId, deviceId]);
 
+  // YENİ: Lightbox açıkken veri güncellenirse (ör: like gelirse) anlık senkronize et
+  useEffect(() => {
+    if (selectedMedia) {
+        const updatedItem = feedMedia.find(m => m.id === selectedMedia.id) || myMedia.find(m => m.id === selectedMedia.id);
+        if (updatedItem) {
+            setSelectedMedia(updatedItem);
+        }
+    }
+  }, [feedMedia, myMedia]);
+
   // --- ACTIONS ---
-  const handleLogin = (e: React.FormEvent) => {
+ const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!inputValue.trim() || !kvkkAccepted) return;
+    
+    // 1. Local Storage'a kaydet (Hızlı erişim için)
     localStorage.setItem("guestName", inputValue);
     setGuestName(inputValue);
+
+    // 2. Firebase 'guests' koleksiyonuna kaydet (Analitik ve Yönetim için)
+    try {
+        // deviceId'yi döküman ID'si yapıyoruz ki aynı kişi tekrar girerse duplicate olmasın.
+        await setDoc(doc(db, "guests", deviceId), {
+            eventId: eventId,
+            guestName: inputValue,
+            deviceId: deviceId,
+            lastLoginAt: serverTimestamp(),
+            status: "active" // İleride banlamak istersen 'banned' yaparsın
+        }, { merge: true }); // merge: true -> Varsa sadece tarihi günceller.
+    } catch (error) {
+        console.error("Misafir kaydedilemedi:", error);
+    }
   };
 
   const handleDeleteRequest = (item: MediaItem) => setMediaToDelete(item);
@@ -443,15 +369,38 @@ export default function EventPage({ params }: { params: Promise<{ id: string }> 
       } catch (error) { alert("Silinemedi."); }
   };
 
+  // YENİ: Spam ve Double-Click Önleyici Like Fonksiyonu
   const handleLike = async (e: React.MouseEvent, item: MediaItem) => {
     e.stopPropagation(); 
     if (!deviceId) return;
+    
+    // Eğer bu item için işlem sürüyorsa durdur
+    if (processingLikes.has(item.id)) return;
+
+    // İşlem başlıyor, ID'yi sete ekle
+    setProcessingLikes(prev => new Set(prev).add(item.id));
+
     const mediaRef = doc(db, "media", item.id);
     const isLiked = item.likes?.includes(deviceId);
+    
     try {
-        if (isLiked) await updateDoc(mediaRef, { likes: arrayRemove(deviceId), likeCount: increment(-1) });
-        else await updateDoc(mediaRef, { likes: arrayUnion(deviceId), likeCount: increment(1) });
-    } catch (error) { console.error(error); }
+        if (isLiked) {
+            // Beğeniyi Kaldır
+            await updateDoc(mediaRef, { likes: arrayRemove(deviceId), likeCount: increment(-1) });
+        } else {
+            // Beğeni Ekle
+            await updateDoc(mediaRef, { likes: arrayUnion(deviceId), likeCount: increment(1) });
+        }
+    } catch (error) { 
+        console.error(error); 
+    } finally {
+        // İşlem bitti, ID'yi setten çıkar
+        setProcessingLikes(prev => {
+            const next = new Set(prev);
+            next.delete(item.id);
+            return next;
+        });
+    }
   };
 
   const startRecording = async () => {
@@ -589,7 +538,6 @@ export default function EventPage({ params }: { params: Promise<{ id: string }> 
 
             {/* İÇERİK */}
             <div className="px-3 py-6 max-w-7xl mx-auto min-h-[60vh]">
-                {/* GALERİ - ARTIK ANINDA GÖRÜNECEK */}
                 {activeTab !== 'guestbook' && (
                     <motion.div className="columns-2 gap-3 space-y-3 pb-24">
                         <AnimatePresence mode="popLayout">
@@ -604,13 +552,18 @@ export default function EventPage({ params }: { params: Promise<{ id: string }> 
                                 key={item.id} 
                                 onClick={() => setSelectedMedia(item)} 
                                 className={`break-inside-avoid relative group cursor-pointer rounded-2xl overflow-hidden shadow-sm transition-all duration-300 ${isDarkMode ? 'bg-white/5' : 'bg-gray-100'}`}
-                                // STAGGER YERİNE DIRECT FADE-IN
                                 initial={{ opacity: 0, scale: 0.9 }}
                                 animate={{ opacity: 1, scale: 1 }}
                                 transition={{ duration: 0.3 }}
                                 layout
                             >
                                 {item.type === 'video' ? <video src={item.url + "#t=0.5"} className="w-full h-auto object-cover" /> : <img src={item.url} className="w-full h-auto object-cover" loading="lazy" />}
+                                
+                                {/* LIKE BUTONU GRID İÇİNE EKLENDİ */}
+                                <div className="absolute top-2 right-2 z-20" onClick={(e) => e.stopPropagation()}>
+                                    <LikeButton item={item} deviceId={deviceId} handleLike={handleLike} isOverlay={true} isDarkMode={isDarkMode} />
+                                </div>
+
                                 {!item.isPublic && <div className="absolute bottom-2 left-2 right-2"><span className="bg-black/60 text-white text-[10px] font-bold px-2 py-1 rounded-lg inline-flex items-center gap-1 backdrop-blur-md"><Lock size={10} /> Gizli</span></div>}
                             </motion.div>
                             ))
@@ -639,7 +592,6 @@ export default function EventPage({ params }: { params: Promise<{ id: string }> 
                                         </div>
                                         <span className="text-[10px] opacity-50 font-mono font-medium">{msg.createdAt?.seconds ? new Date(msg.createdAt.seconds * 1000).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'}) : ''}</span>
                                     </div>
-                                    {/* SİLME BUTONU DÜZELTİLDİ: Z-INDEX 50 */}
                                     {msg.deviceId === deviceId && (
                                         <button 
                                             onClick={(e) => { e.stopPropagation(); confirmDeleteMessage(msg.id); }} 
@@ -735,12 +687,7 @@ export default function EventPage({ params }: { params: Promise<{ id: string }> 
             <motion.div className="fixed inset-0 z-[60] bg-black/95 backdrop-blur-2xl flex items-center justify-center p-4" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setSelectedMedia(null)}>
                 <button className="absolute top-6 right-6 text-white/70 hover:text-white p-3 z-50 rounded-full bg-white/5"><X size={28} /></button>
                 {selectedMedia.deviceId === deviceId && (
-                    <button 
-                        onClick={(e) => { e.stopPropagation(); handleDeleteRequest(selectedMedia); }} 
-                        className="absolute top-6 left-6 text-red-100 hover:text-white bg-red-600/20 hover:bg-red-600/40 p-3 rounded-full z-50 cursor-pointer"
-                    >
-                        <Trash2 size={24} />
-                    </button>
+                    <button onClick={(e) => { e.stopPropagation(); handleDeleteRequest(selectedMedia); }} className="absolute top-6 left-6 text-red-100 hover:text-white bg-red-600/20 hover:bg-red-600/40 p-3 rounded-full z-50 cursor-pointer"><Trash2 size={24} /></button>
                 )}
                 <div className="relative max-w-5xl max-h-[80vh] w-full flex items-center justify-center shadow-2xl" onClick={(e) => e.stopPropagation()}>
                     {selectedMedia.type === 'video' ? <video src={selectedMedia.url} className="max-w-full max-h-[80vh] rounded-2xl" controls autoPlay /> : <img src={selectedMedia.url} className="max-w-full max-h-[80vh] object-contain rounded-2xl" />}

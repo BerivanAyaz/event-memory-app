@@ -4,7 +4,7 @@ import {
   Share2, Download, Trash2, MonitorPlay, Settings, 
   Camera, Users, Loader2, Lock, X, Play, Maximize2,
   LayoutDashboard, Palette, CreditCard, Check, Sliders, Type, Crown, Star, Sparkles, Image as ImageIcon,
-  Zap
+  Zap, Copy, ExternalLink // YENİ: İkonlar eklendi
 } from 'lucide-react';
 import QRCode from "react-qr-code"; 
 import { onAuthStateChanged } from "firebase/auth";
@@ -36,8 +36,9 @@ export default function Dashboard() {
   const [isDownloading, setIsDownloading] = useState(false);
   const [selectedPhoto, setSelectedPhoto] = useState<any>(null);
 
-  // UI States (Modal)
+  // UI States (Modal & Copy)
   const [showUpgradeModal, setShowUpgradeModal] = useState(false);
+  const [linkCopied, setLinkCopied] = useState(false); // YENİ: Kopyalandı durumu
 
   // Form State
   const [newEventName, setNewEventName] = useState("");
@@ -184,6 +185,14 @@ export default function Dashboard() {
     }
   };
 
+  // YENİ: LINK KOPYALAMA
+  const handleCopyLink = () => {
+    const url = `${window.location.origin}/e/${eventData.id}`;
+    navigator.clipboard.writeText(url);
+    setLinkCopied(true);
+    setTimeout(() => setLinkCopied(false), 2000);
+  };
+
   if (loading) return <div className="h-screen flex items-center justify-center"><Loader2 className="animate-spin text-indigo-600"/></div>;
 
   // DURUM A: ETKİNLİK OLUŞTURMA
@@ -194,12 +203,12 @@ export default function Dashboard() {
             <h1 className="text-2xl font-bold mb-6 text-center text-gray-900">Etkinlik Oluştur</h1>
             <form onSubmit={handleCreateEvent} className="space-y-4">
                 <input 
-                    type="text" placeholder="Etkinlik Adı (Örn: Ayşe & Ali)" 
-                    className="w-full p-3 border rounded-xl"
+                    type="text" placeholder="Etkinlik Adı (Örn: Ayşe & Ali )" 
+                    className="w-full p-3 border rounded-xl text-gray-700"
                     value={newEventName} onChange={e => setNewEventName(e.target.value)} required 
                 />
                 <select 
-                    className="w-full p-3 border rounded-xl bg-white"
+                    className="w-full p-3 border rounded-xl bg-white text-gray-700"
                     value={newEventType} onChange={e => setNewEventType(e.target.value)}
                 >
                     <option value="wedding">💍 Düğün</option>
@@ -221,7 +230,7 @@ export default function Dashboard() {
   return (
     <div className="min-h-screen bg-gray-50 text-gray-800 pb-20 font-sans relative">
       
-      {/* HEADER - Z-INDEX 50 OLARAK GÜNCELLENDİ (En üstte kalsın) */}
+      {/* HEADER - Z-INDEX 50 */}
       <header className="bg-white border-b border-gray-200 sticky top-0 z-50 px-4 md:px-6 py-4 flex items-center justify-between shadow-sm">
         <div className="flex items-center gap-2">
             <div className="w-10 h-10 bg-indigo-600 rounded-xl flex items-center justify-center text-white font-bold text-lg shadow-lg shadow-indigo-200">
@@ -239,7 +248,7 @@ export default function Dashboard() {
         </div>
       </header>
 
-      {/* NAVİGASYON (TABS) - Z-INDEX 40 OLARAK GÜNCELLENDİ (Header'ın altında ama içeriğin üstünde) */}
+      {/* NAVİGASYON (TABS) - Z-INDEX 40 */}
       <div className="bg-white border-b border-gray-200 sticky top-[73px] z-40 overflow-x-auto no-scrollbar">
           <div className="max-w-7xl mx-auto px-4 md:px-6 flex gap-6">
               <button onClick={() => setActiveTab('overview')} className={`py-4 text-sm font-bold flex items-center gap-2 border-b-2 transition-colors ${activeTab === 'overview' ? 'border-indigo-600 text-indigo-600' : 'border-transparent text-gray-500 hover:text-gray-800'}`}>
@@ -356,7 +365,7 @@ export default function Dashboard() {
                             ${isLocked ? 'opacity-80' : 'hover:shadow-xl'}
                             `}
                         >
-                            {/* ULTIMATE ETİKETİ - Z-index'i düşürüldü */}
+                            {/* ULTIMATE ETİKETİ */}
                             {theme.isUltimate && (
                                 <div className="absolute top-3 left-3 z-20 bg-gradient-to-r from-amber-400 to-orange-500 text-white text-[10px] font-bold px-2 py-0.5 rounded shadow-sm flex items-center gap-1">
                                     <Crown size={12} fill="currentColor" /> ULTIMATE
@@ -434,7 +443,7 @@ export default function Dashboard() {
              </div>
         )}
 
-        {/* --- TAB 3: AYARLAR --- */}
+        {/* --- TAB 3: AYARLAR (YENİ LINK ALANI EKLENDİ) --- */}
         {activeTab === 'settings' && (
             <div className="max-w-2xl mx-auto space-y-6 animate-in slide-in-from-bottom-4 duration-500">
                 <div className="bg-white p-6 rounded-xl border border-gray-200 shadow-sm">
@@ -458,7 +467,7 @@ export default function Dashboard() {
                 </div>
 
                 <div className="bg-white p-6 rounded-xl border border-gray-200 shadow-sm">
-                    <h3 className="font-bold text-gray-800 mb-4">QR Kod Ayarları</h3>
+                    <h3 className="font-bold text-gray-800 mb-4">QR Kod ve Link</h3>
                     <div className="flex flex-col items-center justify-center p-6 bg-gray-50 rounded-xl border border-dashed border-gray-300">
                          <QRCode value={`https://memoria.app/e/${eventData.id}`} size={160} />
                          <p className="mt-4 text-sm text-gray-500">Misafirlerinizin girmesi için bu kodu masalara koyun.</p>
@@ -466,6 +475,31 @@ export default function Dashboard() {
                             <button className="text-xs bg-white border border-gray-300 px-3 py-1.5 rounded-lg hover:bg-gray-50">PNG İndir</button>
                             <button className="text-xs bg-white border border-gray-300 px-3 py-1.5 rounded-lg hover:bg-gray-50">SVG İndir</button>
                          </div>
+
+                         {/* YENİ: LINK PAYLAŞIM ALANI */}
+                         <div className="w-full mt-8 border-t pt-6">
+                            <label className="text-xs text-gray-500 font-bold uppercase tracking-wider mb-2 block text-left">Etkinlik Linki</label>
+                            <div className="flex gap-2">
+                                <div className="flex-1 bg-white border border-gray-300 rounded-lg px-4 py-2 text-sm text-gray-600 truncate flex items-center select-all">
+                                    <span className="truncate">{`${typeof window !== 'undefined' ? window.location.origin : ''}/e/${eventData.id}`}</span>
+                                </div>
+                                <button 
+                                    onClick={handleCopyLink}
+                                    className="bg-indigo-600 text-white px-4 py-2 rounded-lg font-bold text-sm hover:bg-indigo-700 transition-colors flex items-center gap-2 min-w-[110px] justify-center"
+                                >
+                                    {linkCopied ? <Check size={16} /> : <Copy size={16} />}
+                                    {linkCopied ? "Kopyalandı" : "Kopyala"}
+                                </button>
+                                <button 
+                                    onClick={() => window.open(`/e/${eventData.id}`, '_blank')}
+                                    className="bg-white border border-gray-300 text-gray-700 px-3 py-2 rounded-lg hover:bg-gray-50 transition-colors"
+                                    title="Yeni sekmede aç"
+                                >
+                                    <ExternalLink size={18} />
+                                </button>
+                            </div>
+                         </div>
+
                     </div>
                 </div>
             </div>
@@ -473,7 +507,7 @@ export default function Dashboard() {
 
       </main>
 
-      {/* --- UPGRADE MODAL (DAHA ŞIK UYARI) --- */}
+      {/* --- UPGRADE MODAL --- */}
       {showUpgradeModal && (
         <div className="fixed inset-0 z-[60] flex items-center justify-center p-4">
             <div className="absolute inset-0 bg-slate-900/60 backdrop-blur-sm" onClick={() => setShowUpgradeModal(false)}></div>
@@ -533,7 +567,7 @@ export default function Dashboard() {
         </div>
       )}
 
-      {/* LIGHTBOX (AYNI) */}
+      {/* LIGHTBOX */}
       {selectedPhoto && (
         <div className="fixed inset-0 z-50 bg-black/95 backdrop-blur-md flex items-center justify-center p-4 animate-in fade-in duration-200" onClick={() => setSelectedPhoto(null)}>
             <button className="absolute top-4 right-4 text-white/50 hover:text-white p-2 transition-colors z-50">
