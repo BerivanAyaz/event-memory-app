@@ -18,6 +18,7 @@ import { THEMES } from "@/lib/themes";
 import { motion, AnimatePresence } from "framer-motion";
 import InstaCurator from "@/components/InstaCurator"; // YENİ
 import { RefreshCw, Wand2 } from "lucide-react"; // İkonlar için
+import { compressImage } from "@/lib/compression";
 // =================================================================================================
 // 1. TİP TANIMLAMALARI VE YARDIMCI FONKSİYONLAR
 // =================================================================================================
@@ -452,16 +453,36 @@ export default function EventPage({ params }: { params: Promise<{ id: string }> 
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     if (!e.target.files || e.target.files.length === 0) return;
     const files = Array.from(e.target.files);
-    const maxFileSize = eventData?.tier === 'free' ? 100 * 1024 * 1024 : 500 * 1024 * 1024;
+    
+    // Limitler: Video için 100MB (Free) / 500MB (Essential+), Resim için sınır yok çünkü sıkıştıracağız.
+    const maxVideoSize = eventData?.tier === 'free' ? 100 * 1024 * 1024 : 500 * 1024 * 1024;
+    
     setIsUploading(true);
+    
     for (let i = 0; i < files.length; i++) {
-        const file = files[i];
-        if (file.size > maxFileSize) { setErrorMessage(`${file.name} çok büyük!`); continue; }
+        let file = files[i]; // 'const' yerine 'let' yaptık çünkü içeriği değişebilir
+
+        // 1. VİDEO KONTROLÜ (Sıkıştırma Yok, Sadece Boyut Kontrolü)
+        if (file.type.startsWith('video/')) {
+            if (file.size > maxVideoSize) { 
+                setErrorMessage(`${file.name} çok büyük! (Max: ${eventData?.tier === 'free' ? '100MB' : '500MB'})`); 
+                continue; 
+            }
+        } 
+        // 2. RESİM SIKIŞTIRMA (Sihirli Dokunuş ✨)
+        else if (file.type.startsWith('image/')) {
+            setCurrentFileName(`Sıkıştırılıyor: ${file.name}...`);
+            // Yardımcı fonksiyonu çağırıyoruz
+            file = await compressImage(file); 
+        }
+
         setCurrentFileName(`Yükleniyor (${i+1}/${files.length}): ${file.name}`);
         setUploadProgress(0); 
+        
         try {
             const storageRef = ref(storage, `uploads/${eventId}/${deviceId}/${Date.now()}-${file.name}`);
             const uploadTask = uploadBytesResumable(storageRef, file);
+            
             await new Promise<void>((resolve, reject) => {
                 uploadTask.on('state_changed', 
                     (snapshot) => setUploadProgress(Math.round((snapshot.bytesTransferred / snapshot.totalBytes) * 100)), 
@@ -469,7 +490,8 @@ export default function EventPage({ params }: { params: Promise<{ id: string }> 
                     async () => {
                         const downloadURL = await getDownloadURL(uploadTask.snapshot.ref);
                         await addDoc(collection(db, "media"), {
-                            eventId, guestName, deviceId, type: file.type.startsWith("video/") ? "video" : "image",
+                            eventId, guestName, deviceId, 
+                            type: file.type.startsWith("video/") ? "video" : "image",
                             url: downloadURL, isPublic: isUploadPublic, createdAt: serverTimestamp(), likeCount: 0, likes: []
                         });
                         resolve();
@@ -479,7 +501,7 @@ export default function EventPage({ params }: { params: Promise<{ id: string }> 
         } catch (error) { setErrorMessage("Yükleme hatası."); }
     }
     setIsUploading(false); setUploadProgress(0); setCurrentFileName(""); setActiveTab("feed"); if (fileInputRef.current) fileInputRef.current.value = "";
-  };
+};
 
   if (!isLoaded || isEventLoading) return <div className="h-screen flex items-center justify-center bg-gray-50"><Loader2 className="animate-spin text-indigo-600" size={32} /></div>;
   const displayList = activeTab === "feed" ? feedMedia : myMedia; 
