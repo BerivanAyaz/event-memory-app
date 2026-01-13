@@ -4,7 +4,7 @@ import {
   Share2, Download, Trash2, MonitorPlay, Settings, 
   Camera, Users, Loader2, Lock, X, Play, Maximize2,
   LayoutDashboard, Palette, CreditCard, Check, Sliders, Type, Crown, Star, Sparkles, Image as ImageIcon,
-  Zap, Copy, ExternalLink // YENİ: İkonlar eklendi
+  Zap, Copy, ExternalLink, ShieldCheck
 } from 'lucide-react';
 import QRCode from "react-qr-code"; 
 import { onAuthStateChanged } from "firebase/auth";
@@ -39,7 +39,7 @@ export default function Dashboard() {
 
   // UI States (Modal & Copy)
   const [showUpgradeModal, setShowUpgradeModal] = useState(false);
-  const [linkCopied, setLinkCopied] = useState(false); // YENİ: Kopyalandı durumu
+  const [linkCopied, setLinkCopied] = useState(false); 
 
   // Form State
   const [newEventName, setNewEventName] = useState("");
@@ -74,7 +74,7 @@ export default function Dashboard() {
                     }));
                     setPhotos(fetchedPhotos);
                 });
-                // MİSAFİR SAYISI SORGUSU (YENİ)
+                // MİSAFİR SAYISI SORGUSU
                     const guestsQuery = query(
                         collection(db, "guests"),
                         where("eventId", "==", eventId)
@@ -166,6 +166,13 @@ export default function Dashboard() {
   const handleDownloadZip = async () => {
     if (photos.length === 0) return alert("İndirilecek anı yok.");
     
+    // YÖNETİCİ İNDİRME SINIRI KONTROLÜ BURAYA GELECEK (Backend Function ile daha güvenli olur ama şimdilik UI'da uyaralım)
+    if (eventData.tier === 'free') {
+        alert("Free pakette toplu indirme (ZIP) özelliği yoktur. Lütfen paketinizi yükseltin.");
+        setActiveTab('settings'); // Planlara yönlendir
+        return;
+    }
+
     setIsDownloading(true);
     const zip = new JSZip();
     const folder = zip.folder(`${eventData.eventName.replace(/ /g, "_")}_Ani_Arsivi`);
@@ -253,7 +260,7 @@ export default function Dashboard() {
         </div>
         <div className="flex items-center gap-3">
             <span className={`text-xs font-bold px-3 py-1 rounded-full border flex items-center gap-1 ${eventData.tier === 'ultimate' ? 'bg-orange-50 text-orange-600 border-orange-200' : 'bg-gray-50 text-gray-600 border-gray-200'}`}>
-                {eventData.tier === 'ultimate' ? <><Crown size={14} fill="currentColor"/> ULTIMATE</> : 'STARTER'}
+                {eventData.tier === 'ultimate' ? <><Crown size={14} fill="currentColor"/> ULTIMATE</> : eventData.tier === 'essential' ? <><Zap size={14} fill="currentColor"/> ESSENTIAL</> : 'FREE'}
             </span>
         </div>
       </header>
@@ -268,7 +275,7 @@ export default function Dashboard() {
                   <Palette size={18} /> Tasarım Stüdyosu 
               </button>
               <button onClick={() => setActiveTab('settings')} className={`py-4 text-sm font-bold flex items-center gap-2 border-b-2 transition-colors ${activeTab === 'settings' ? 'border-indigo-600 text-indigo-600' : 'border-transparent text-gray-500 hover:text-gray-800'}`}>
-                  <Sliders size={18} /> Ayarlar
+                  <Sliders size={18} /> Ayarlar & Planlar
               </button>
           </div>
       </div>
@@ -288,15 +295,15 @@ export default function Dashboard() {
                         <div className="h-8 w-px bg-gray-100"></div>
                         <div className="flex items-center gap-3">
                             <div className="bg-green-50 p-2.5 rounded-lg text-green-600"><Users size={20} /></div>
-                         <div><p className="text-sm text-gray-500">Misafir</p>
-                         <p className="text-2xl font-bold">
-                        {guestCount === null ? (
+                          <div><p className="text-sm text-gray-500">Misafir</p>
+                          <p className="text-2xl font-bold">
+                         {guestCount === null ? (
                             <Loader2 className="animate-spin h-5 w-5 text-gray-400" /> 
                         ) : (
                             guestCount
                         )}
                        </p>
-                         </div>
+                          </div>
                         </div>
                     </div>
 
@@ -325,6 +332,7 @@ export default function Dashboard() {
                             {isDownloading ? <Loader2 size={18} className="animate-spin" /> : <Download size={18} />}
                             {isDownloading ? "Paketleniyor..." : "Tümünü ZIP İndir"}
                         </button>
+                        {eventData.tier === 'free' && <p className="text-[10px] text-red-500 mt-2 text-center">*Free pakette indirilemez.</p>}
                     </div>
                 </section>
 
@@ -407,7 +415,7 @@ export default function Dashboard() {
                                 <div className="absolute bottom-4 left-4 z-20">
                                      <span className="bg-white/20 backdrop-blur-md text-white text-[10px] font-bold px-2 py-1 rounded border border-white/30 flex items-center gap-1">
                                         {/* Temanın kendi ikonu varsa onu kullan, yoksa ImageIcon kullan */}
-{theme.icon ? <theme.icon size={12} /> : <ImageIcon size={12} />} {theme.category}
+                                        {theme.icon ? <theme.icon size={12} /> : <ImageIcon size={12} />} {theme.category}
                                      </span>
                                 </div>
                                 {isLocked && (
@@ -431,7 +439,6 @@ export default function Dashboard() {
                                     </div>
                                     <div className="text-xs text-gray-400 font-medium flex items-center gap-1 ml-auto">
                                         <Type size={14}/> 
-                                        {/* Font adı gösterimi */}
                                         <span className={theme.fonts.heading}>
                                             Aa
                                         </span>
@@ -472,7 +479,7 @@ export default function Dashboard() {
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                    {/* PLAN 1: FREE (GÜNCELLENDİ) */}
+                    {/* PLAN 1: FREE */}
                     <div className={`bg-white rounded-2xl p-6 border-2 flex flex-col relative transition-all duration-300 hover:shadow-xl ${eventData.tier === 'free' ? 'border-indigo-600 ring-1 ring-indigo-600 shadow-lg' : 'border-gray-100'}`}>
                         <div className="mb-4">
                             <h3 className="text-lg font-bold text-gray-900">Free</h3>
@@ -491,28 +498,26 @@ export default function Dashboard() {
                         </button>
 
                         <div className="space-y-4 text-sm text-gray-600 flex-1">
-                            {/* Modül A: Temel */}
                             <div className="flex items-start gap-3"><Check size={18} className="text-green-500 shrink-0" /> <span>QR ile Hızlı Misafir Girişi</span></div>
                             <div className="flex items-start gap-3"><Check size={18} className="text-green-500 shrink-0" /> <span>Ortak Canlı Galeri</span></div>
-                            {/* Depolama & Video Limiti */}
                             <div className="flex items-start gap-3"><Check size={18} className="text-green-500 shrink-0" /> <span><strong className="text-gray-900">2 GB</strong> Depolama Alanı</span></div>
                             <div className="flex items-start gap-3"><Check size={18} className="text-green-500 shrink-0" /> <span>Fotoğraflar & max <strong>100 MB</strong>'lık videolar yükleme</span></div>
-                            {/* Modül D: İletişim */}
                             <div className="flex items-start gap-3"><Check size={18} className="text-green-500 shrink-0" /> <span>Sesli & Yazılı Anı Defteri</span></div>
-                            {/* Modül H: InstaCurator */}
                             <div className="flex items-start gap-3"><Check size={18} className="text-green-500 shrink-0" /> <span><strong>InstaCurator</strong> (Sosyal Medya Seçkisi)</span></div>
-                              
+                             
+                          
+                            
                             <div className="flex items-start gap-3 bg-green-50 p-2 rounded-lg -mx-2">
                                 <Check size={18} className="text-green-500 shrink-0" /> 
                                 <span className="text-xs leading-tight">
                                     <strong className="text-gray-900 block mb-1">Misafir İndirme (Ekstra):</strong>
-                                    Misafirler sabit ücretle (19₺) kendi arşivlerini indirebilir. Size maliyeti yoktur.
+                                    Misafirler sabit ücretle (49₺) kendi arşivlerini indirebilir.
                                 </span>
                             </div>
                         </div>
                     </div>
 
-                 {/* PLAN 2: ESSENTIAL (MİSAFİR ÖDEMELİ MODEL) */}
+                 {/* PLAN 2: ESSENTIAL */}
                     <div className={`bg-white rounded-2xl p-6 border-2 flex flex-col relative transition-all duration-300 hover:shadow-xl ${eventData.tier === 'essential' ? 'border-indigo-600 ring-1 ring-indigo-600 shadow-lg' : 'border-gray-100'}`}>
                          {eventData.tier === 'essential' && <div className="absolute top-0 right-0 bg-indigo-600 text-white text-[10px] font-bold px-2 py-1 rounded-bl-lg rounded-tr-lg">AKTİF</div>}
                         <div className="mb-4">
@@ -532,19 +537,13 @@ export default function Dashboard() {
                         </button>
 
                         <div className="space-y-4 text-sm text-gray-600 flex-1">
-                            {/* Temel Özellikler */}
                             <div className="flex items-start gap-3"><Check size={18} className="text-green-600 shrink-0 mt-0.5" /> <span>QR ile Hızlı Misafir Girişi</span></div>
                             <div className="flex items-start gap-3"><Check size={18} className="text-green-600 shrink-0 mt-0.5" /> <span>Ortak Canlı Galeri</span></div>
-                            
-                            {/* Depolama & Video */}
                             <div className="flex items-start gap-3"><Check size={18} className="text-indigo-600 shrink-0" /> <span><strong className="text-gray-900">20 GB</strong> Depolama Alanı</span></div>
                             <div className="flex items-start gap-3"><Check size={18} className="text-indigo-600 shrink-0" /> <span>Fotoğraflar & max <strong>500 MB</strong>'lık videolar yükleme</span></div>
-                            
-                            {/* Diğer Modüller */}
                             <div className="flex items-start gap-3"><Check size={18} className="text-green-600 shrink-0 mt-0.5" /> <span>Sesli & Yazılı Anı Defteri</span></div>
                             <div className="flex items-start gap-3"><Check size={18} className="text-green-600 shrink-0 mt-0.5" /> <span><strong>InstaCurator</strong> (Sosyal Medya Seçkisi)</span></div>
                            
-                            {/* İNDİRME POLİTİKASI (GÜNCELLENDİ) */}
                             <div className="flex items-start gap-3 bg-indigo-50 p-2 rounded-lg -mx-2">
                                 <Check size={18} className="text-indigo-600 shrink-0 mt-0.5" /> 
                                 <span className="text-xs leading-tight">
@@ -557,26 +556,24 @@ export default function Dashboard() {
                                 <Check size={18} className="text-indigo-600 shrink-0 mt-0.5" /> 
                                 <span className="text-xs leading-tight">
                                     <strong className="text-gray-900 block mb-1">Misafir İndirme (Ekstra):</strong>
-                                    Misafirler sabit ücretle (49₺) kendi arşivlerini indirebilir. Size maliyeti yoktur.
+                                    Misafirler sabit ücretle (49₺) kendi arşivlerini indirebilir.
                                 </span>
                             </div>
-                            
-
-                            
                         </div>
                     </div>
-                    {/* PLAN 3: ULTIMATE (HENÜZ DÜZENLENMEDİ - AYNI KALDI) */}
+
+                    {/* PLAN 3: ULTIMATE (GÜNCELLENEN) */}
                     <div className={`bg-white rounded-2xl p-6 border-2 flex flex-col relative transition-all duration-300 hover:shadow-xl scale-105 z-10 ${eventData.tier === 'ultimate' ? 'border-orange-500 ring-1 ring-orange-500 shadow-xl' : 'border-orange-200'}`}>
                         <div className="absolute top-0 inset-x-0 h-1 bg-gradient-to-r from-amber-400 to-orange-500 rounded-t-2xl"></div>
-                        <div className="absolute top-4 right-4 text-orange-500"><Crown size={24} fill="currentColor" /></div>
+                        <div className="absolute top-4 right-4 text-orange-500 animate-pulse"><Crown size={24} fill="currentColor" /></div>
                         
                         <div className="mb-4">
                             <h3 className="text-lg font-bold text-gray-900 flex items-center gap-2">Ultimate</h3>
-                            <p className="text-sm text-gray-500 mt-1">Sınırsız deneyim ve destek.</p>
+                            <p className="text-sm text-gray-500 mt-1">Sınırsız deneyim ve VIP destek.</p>
                         </div>
                         <div className="mb-6">
-                            <span className="text-4xl font-bold text-gray-900">999₺</span>
-                            <span className="text-gray-400 text-sm">/etkinlik</span>
+                            <span className="text-4xl font-bold text-gray-900">3.999₺</span>
+                            <span className="text-gray-400 text-sm">/yıl</span>
                         </div>
 
                         <button 
@@ -588,12 +585,32 @@ export default function Dashboard() {
                         </button>
 
                         <div className="space-y-4 text-sm text-gray-600 flex-1">
-                            <div className="flex items-start gap-3"><Check size={18} className="text-orange-500 shrink-0" /> <span>Sınırsız Video & Fotoğraf</span></div>
+                            <div className="flex items-start gap-3"><Check size={18} className="text-orange-500 shrink-0" /> <span><strong>50 GB</strong> Devasa Depolama</span></div>
+                            <div className="flex items-start gap-3"><Check size={18} className="text-orange-500 shrink-0" /> <span>500 MB Video Yükleme</span></div>
                             <div className="flex items-start gap-3"><Check size={18} className="text-orange-500 shrink-0" /> <span className="font-bold text-gray-900">Canlı Duvar (Live Wall)</span></div>
-                            <div className="flex items-start gap-3"><Check size={18} className="text-orange-500 shrink-0" /> <span>AI Özellikleri</span></div>
-                            <div className="flex items-start gap-3"><Check size={18} className="text-orange-500 shrink-0" /> <span>NFT Oluşturma</span></div>
+                            
+                            <div className="flex items-start gap-3"><Sparkles size={18} className="text-orange-500 shrink-0" /> <span><strong>AI Paketi:</strong> Yüz Tanıma, Özet & NFT</span></div>
+                            <div className="flex items-start gap-3"><Check size={18} className="text-orange-500 shrink-0" /> <span>InstaCurator (Tam Erişim)</span></div>
                             <div className="flex items-start gap-3"><Check size={18} className="text-orange-500 shrink-0" /> <span>Arşiv Kurtarma (Cold Storage)</span></div>
                             <div className="flex items-start gap-3"><Check size={18} className="text-orange-500 shrink-0" /> <span>Özel Telefon Desteği</span></div>
+
+                            {/* YÖNETİCİ İNDİRME */}
+                            <div className="flex items-start gap-3 bg-orange-50 p-2 rounded-lg -mx-2">
+                                <ShieldCheck size={18} className="text-orange-600 shrink-0 mt-0.5" /> 
+                                <span className="text-xs leading-tight text-orange-900">
+                                    <strong className="block mb-1">Geniş İndirme Hakkı:</strong>
+                                    Yılda 5 Kez Ücretsiz Tam ZIP İndirme
+                                </span>
+                            </div>
+
+                            {/* MİSAFİR İNDİRME (İNDİRİMLİ) */}
+                            <div className="flex items-start gap-3 bg-green-50 p-2 rounded-lg -mx-2">
+                                <Check size={18} className="text-green-600 shrink-0 mt-0.5" /> 
+                                <span className="text-xs leading-tight">
+                                    <strong className="text-gray-900 block mb-1">Misafir İndirme (VIP):</strong>
+                                    Misafirleriniz sadece <strong>19₺</strong> (İndirimli) öder.
+                                </span>
+                            </div>
                         </div>
                     </div>
                 </div>
