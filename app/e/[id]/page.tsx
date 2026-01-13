@@ -561,7 +561,7 @@ export default function EventPage({ params }: { params: Promise<{ id: string }> 
                     {["feed", "guestbook", "curator", "mine"].map((tab) => (
                         <button key={tab} onClick={() => setActiveTab(tab as any)} className={`flex-1 py-4 text-sm font-bold text-center border-b-2 transition-all flex items-center justify-center gap-2 relative overflow-hidden`} style={{ borderColor: activeTab === tab ? primaryColor : 'transparent', color: activeTab === tab ? primaryColor : (isDarkMode ? 'rgba(255,255,255,0.4)' : '#9CA3AF'), opacity: activeTab === tab ? 1 : 0.7 }}>
                             {tab === "feed" && <Globe size={18} />} {tab === "guestbook" && <MessageSquare size={18} />} {tab === "mine" && <User size={18} />}
-                            <span className="relative z-10">{tab === "feed" ? "Anı Akışı" : tab === "guestbook" ? "Defter" : tab === "curator" ? "Küratör" : "Benimkiler"}</span>
+                            <span className="relative z-10">{tab === "feed" ? "Anı Akışı" : tab === "guestbook" ? "Defter" : tab === "curator" ? "InstaÇark" : "Benimkiler"}</span>
                         </button>
                     ))}
                 </div>
