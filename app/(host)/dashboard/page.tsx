@@ -297,7 +297,7 @@ export default function Dashboard() {
                             <div className="bg-green-50 p-2.5 rounded-lg text-green-600"><Users size={20} /></div>
                           <div><p className="text-sm text-gray-500">Misafir</p>
                           <p className="text-2xl font-bold">
-                         {guestCount === null ? (
+                          {guestCount === null ? (
                             <Loader2 className="animate-spin h-5 w-5 text-gray-400" /> 
                         ) : (
                             guestCount
@@ -414,7 +414,6 @@ export default function Dashboard() {
                                 )}
                                 <div className="absolute bottom-4 left-4 z-20">
                                      <span className="bg-white/20 backdrop-blur-md text-white text-[10px] font-bold px-2 py-1 rounded border border-white/30 flex items-center gap-1">
-                                        {/* Temanın kendi ikonu varsa onu kullan, yoksa ImageIcon kullan */}
                                         {theme.icon ? <theme.icon size={12} /> : <ImageIcon size={12} />} {theme.category}
                                      </span>
                                 </div>
@@ -479,7 +478,7 @@ export default function Dashboard() {
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                    {/* PLAN 1: FREE */}
+                    {/* PLAN 1: FREE (GÜNCELLENDİ) */}
                     <div className={`bg-white rounded-2xl p-6 border-2 flex flex-col relative transition-all duration-300 hover:shadow-xl ${eventData.tier === 'free' ? 'border-indigo-600 ring-1 ring-indigo-600 shadow-lg' : 'border-gray-100'}`}>
                         <div className="mb-4">
                             <h3 className="text-lg font-bold text-gray-900">Free</h3>
@@ -498,15 +497,21 @@ export default function Dashboard() {
                         </button>
 
                         <div className="space-y-4 text-sm text-gray-600 flex-1">
+                            
+                            {/* --- YENİ EKLENEN KISIM: FREE LİMİTİ --- */}
+                            <div className="flex items-start gap-3 text-indigo-700 bg-indigo-50 p-2 rounded-lg -mx-2 mb-2">
+                                <Users size={18} className="shrink-0" /> 
+                                <span className="text-xs font-bold">50 Misafir Sınırlı (Beta)</span>
+                            </div>
+                            {/* -------------------------------------- */}
+
                             <div className="flex items-start gap-3"><Check size={18} className="text-green-500 shrink-0" /> <span>QR ile Hızlı Misafir Girişi</span></div>
                             <div className="flex items-start gap-3"><Check size={18} className="text-green-500 shrink-0" /> <span>Ortak Canlı Galeri</span></div>
-                            <div className="flex items-start gap-3"><Check size={18} className="text-green-500 shrink-0" /> <span><strong className="text-gray-900">2 GB</strong> Depolama Alanı</span></div>
-                            <div className="flex items-start gap-3"><Check size={18} className="text-green-500 shrink-0" /> <span>Fotoğraflar & max <strong>100 MB</strong>'lık videolar yükleme</span></div>
+                            <div className="flex items-start gap-3"><Check size={18} className="text-green-500 shrink-0" /> <span>Toplam <strong className="text-gray-900">500</strong> Fotoğraf/Video Hakkı</span></div>
+                            <div className="flex items-start gap-3"><Check size={18} className="text-green-500 shrink-0" /> <span>Fotoğraflar & max <strong>30 </strong>saniyelik videolar yükleme</span></div>
                             <div className="flex items-start gap-3"><Check size={18} className="text-green-500 shrink-0" /> <span>Sesli & Yazılı Anı Defteri</span></div>
                             <div className="flex items-start gap-3"><Check size={18} className="text-green-500 shrink-0" /> <span><strong>InstaCurator</strong> (Sosyal Medya Seçkisi)</span></div>
                              
-                          
-                            
                             <div className="flex items-start gap-3 bg-green-50 p-2 rounded-lg -mx-2">
                                 <Check size={18} className="text-green-500 shrink-0" /> 
                                 <span className="text-xs leading-tight">
@@ -517,7 +522,7 @@ export default function Dashboard() {
                         </div>
                     </div>
 
-                 {/* PLAN 2: ESSENTIAL */}
+                 {/* PLAN 2: ESSENTIAL (GÜNCELLENDİ) */}
                     <div className={`bg-white rounded-2xl p-6 border-2 flex flex-col relative transition-all duration-300 hover:shadow-xl ${eventData.tier === 'essential' ? 'border-indigo-600 ring-1 ring-indigo-600 shadow-lg' : 'border-gray-100'}`}>
                          {eventData.tier === 'essential' && <div className="absolute top-0 right-0 bg-indigo-600 text-white text-[10px] font-bold px-2 py-1 rounded-bl-lg rounded-tr-lg">AKTİF</div>}
                         <div className="mb-4">
@@ -525,15 +530,17 @@ export default function Dashboard() {
                             <p className="text-sm text-gray-500 mt-1">Geniş arşiv ve video desteği.</p>
                         </div>
                         <div className="mb-6">
-                            <span className="text-4xl font-bold text-gray-900">299₺</span>
+                            <span className="text-4xl font-bold text-gray-900">Yakında!</span>
                             <span className="text-gray-400 text-sm">/ay</span>
                         </div>
-
+                        
+                        {/* BUTON GÜNCELLEMESİ */}
                         <button 
                              disabled={eventData.tier === 'essential'}
+                             onClick={() => eventData.tier !== 'essential' && router.push('/support')}
                              className={`w-full py-3 rounded-xl font-bold text-sm mb-6 transition-colors ${eventData.tier === 'essential' ? 'bg-gray-100 text-gray-400 cursor-default' : 'bg-indigo-600 text-white hover:bg-indigo-700 shadow-lg shadow-indigo-200'}`}
                         >
-                            {eventData.tier === 'essential' ? 'Mevcut Plan' : 'Yükselt'}
+                            {eventData.tier === 'essential' ? 'Mevcut Plan' : 'Daha Fazla Bilgi'}
                         </button>
 
                         <div className="space-y-4 text-sm text-gray-600 flex-1">
@@ -543,7 +550,7 @@ export default function Dashboard() {
                             <div className="flex items-start gap-3"><Check size={18} className="text-indigo-600 shrink-0" /> <span>Fotoğraflar & max <strong>500 MB</strong>'lık videolar yükleme</span></div>
                             <div className="flex items-start gap-3"><Check size={18} className="text-green-600 shrink-0 mt-0.5" /> <span>Sesli & Yazılı Anı Defteri</span></div>
                             <div className="flex items-start gap-3"><Check size={18} className="text-green-600 shrink-0 mt-0.5" /> <span><strong>InstaCurator</strong> (Sosyal Medya Seçkisi)</span></div>
-                           
+                            
                             <div className="flex items-start gap-3 bg-indigo-50 p-2 rounded-lg -mx-2">
                                 <Check size={18} className="text-indigo-600 shrink-0 mt-0.5" /> 
                                 <span className="text-xs leading-tight">
@@ -562,7 +569,7 @@ export default function Dashboard() {
                         </div>
                     </div>
 
-                    {/* PLAN 3: ULTIMATE (GÜNCELLENEN) */}
+                    {/* PLAN 3: ULTIMATE (GÜNCELLENDİ) */}
                     <div className={`bg-white rounded-2xl p-6 border-2 flex flex-col relative transition-all duration-300 hover:shadow-xl scale-105 z-10 ${eventData.tier === 'ultimate' ? 'border-orange-500 ring-1 ring-orange-500 shadow-xl' : 'border-orange-200'}`}>
                         <div className="absolute top-0 inset-x-0 h-1 bg-gradient-to-r from-amber-400 to-orange-500 rounded-t-2xl"></div>
                         <div className="absolute top-4 right-4 text-orange-500 animate-pulse"><Crown size={24} fill="currentColor" /></div>
@@ -572,16 +579,17 @@ export default function Dashboard() {
                             <p className="text-sm text-gray-500 mt-1">Sınırsız deneyim ve VIP destek.</p>
                         </div>
                         <div className="mb-6">
-                            <span className="text-4xl font-bold text-gray-900">3.999₺</span>
+                            <span className="text-4xl font-bold text-gray-900">Yakında!</span>
                             <span className="text-gray-400 text-sm">/yıl</span>
                         </div>
 
+                        {/* BUTON GÜNCELLEMESİ */}
                         <button 
                             disabled={eventData.tier === 'ultimate'}
-                            onClick={() => setShowUpgradeModal(true)}
+                            onClick={() => eventData.tier !== 'ultimate' && router.push('/support')}
                             className={`w-full py-3 rounded-xl font-bold text-sm mb-6 transition-transform hover:scale-105 active:scale-95 ${eventData.tier === 'ultimate' ? 'bg-gray-100 text-gray-400 cursor-default' : 'bg-gradient-to-r from-amber-400 to-orange-500 text-white shadow-lg shadow-orange-200'}`}
                         >
-                            {eventData.tier === 'ultimate' ? 'Mevcut Plan' : 'Ultimate\'a Geç'}
+                            {eventData.tier === 'ultimate' ? 'Mevcut Plan' : 'Daha Fazla Bilgi'}
                         </button>
 
                         <div className="space-y-4 text-sm text-gray-600 flex-1">
