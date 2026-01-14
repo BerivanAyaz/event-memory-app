@@ -19,6 +19,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import InstaCurator from "@/components/InstaCurator"; // YENİ
 import { RefreshCw, Wand2 } from "lucide-react"; // İkonlar için
 import { compressImage } from "@/lib/compression";
+import { getThumbnailUrl } from "@/lib/utils"; 
 // =================================================================================================
 // 1. TİP TANIMLAMALARI VE YARDIMCI FONKSİYONLAR
 // =================================================================================================
@@ -614,8 +615,17 @@ export default function EventPage({ params }: { params: Promise<{ id: string }> 
                                 transition={{ duration: 0.3 }}
                                 layout
                             >
-                                {item.type === 'video' ? <video src={item.url + "#t=0.5"} className="w-full h-auto object-cover" /> : <img src={item.url} className="w-full h-auto object-cover" loading="lazy" />}
-                                
+                            {item.type === 'video' ? (
+                                <video src={item.url + "#t=0.5"} className="w-full h-auto object-cover" />
+                            ) : (
+                                <img 
+                                    src={getThumbnailUrl(item.url)} // <-- BURASI DEĞİŞTİ: 30KB'lık versiyonu çağırıyoruz
+                                    className="w-full h-auto object-cover" 
+                                    loading="lazy" 
+                                    // İpucu: Resim yüklenemezse (henüz thumbnail oluşmadıysa) orijinali göster
+                                    onError={(e) => { e.currentTarget.src = item.url; }} 
+                                />
+                            )}                                
                                 <div className="absolute top-2 right-2 z-20" onClick={(e) => e.stopPropagation()}>
                                     <LikeButton item={item} deviceId={deviceId} handleLike={handleLike} isOverlay={true} isDarkMode={isDarkMode} />
                                 </div>
