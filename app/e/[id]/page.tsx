@@ -493,7 +493,7 @@ export default function EventPage({ params }: { params: Promise<{ id: string }> 
                         await addDoc(collection(db, "media"), {
                             eventId, guestName, deviceId, 
                             type: file.type.startsWith("video/") ? "video" : "image",
-                            url: downloadURL, isPublic: isUploadPublic, createdAt: serverTimestamp(), likeCount: 0, likes: []
+                            url: downloadURL, isPublic: isUploadPublic, createdAt: serverTimestamp(), likeCount: 0, likes: [], storagePath: uploadTask.snapshot.ref.fullPath
                         });
                         resolve();
                     }
@@ -625,7 +625,14 @@ export default function EventPage({ params }: { params: Promise<{ id: string }> 
                                     // İpucu: Resim yüklenemezse (henüz thumbnail oluşmadıysa) orijinali göster
                                     onError={(e) => { e.currentTarget.src = item.url; }} 
                                 />
-                            )}                                
+                            )}    
+                            {item.type === 'video' && (
+                                <div className="absolute inset-0 flex items-center justify-center pointer-events-none z-10">
+                                    <div className="bg-black/30 backdrop-blur-sm p-3 rounded-full border border-white/30 shadow-lg group-hover:scale-110 transition-transform duration-300">
+                                        <Play size={24} className="text-white fill-white" />
+                                    </div>
+                                </div>
+                            )}
                                 <div className="absolute top-2 right-2 z-20" onClick={(e) => e.stopPropagation()}>
                                     <LikeButton item={item} deviceId={deviceId} handleLike={handleLike} isOverlay={true} isDarkMode={isDarkMode} />
                                 </div>
