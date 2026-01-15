@@ -4,7 +4,8 @@ import {
   Share2, Download, Trash2, MonitorPlay, Settings, 
   Camera, Users, Loader2, Lock, X, Play, Maximize2,
   LayoutDashboard, Palette, CreditCard, Check, Sliders, Type, Crown, Star, Sparkles, Image as ImageIcon,
-  Zap, Copy, ExternalLink, ShieldCheck
+  Zap, Copy, ExternalLink, ShieldCheck,
+  HelpCircle, AlertTriangle, Power
 } from 'lucide-react';
 import QRCode from "react-qr-code"; 
 import { onAuthStateChanged } from "firebase/auth";
@@ -39,6 +40,8 @@ export default function Dashboard() {
 
   // UI States (Modal & Copy)
   const [showUpgradeModal, setShowUpgradeModal] = useState(false);
+  const [showEndEventModal, setShowEndEventModal] = useState(false); 
+  const [successMessage, setSuccessMessage] = useState<string | null>(null); 
   const [linkCopied, setLinkCopied] = useState(false); 
 
   // Form State
@@ -103,6 +106,8 @@ export default function Dashboard() {
     setIsCreating(true);
 
     try {
+      const expiresAt = new Date();
+      expiresAt.setDate(expiresAt.getDate() + 30); // Bugüne 30 gün ekle
       const newEvent = {
         eventName: newEventName,
         eventType: newEventType,
@@ -110,6 +115,8 @@ export default function Dashboard() {
         tier: "free",
         theme: "modern-indigo", 
         createdAt: serverTimestamp(),
+        expiresAt: expiresAt, 
+        status: 'active',
         slug: newEventName.toLowerCase().replace(/ /g, "-").replace(/[^\w-]+/g, "")
       };
 
@@ -120,6 +127,25 @@ export default function Dashboard() {
       alert("Hata oluştu.");
     } finally {
       setIsCreating(false);
+    }
+  };
+
+  // ETKİNLİĞİ MANUEL BİTİRME (YENİ)
+// ETKİNLİĞİ MANUEL BİTİRME
+  const handleEndEvent = async () => {
+    if (!eventData?.id) return;
+    
+    try {
+        await updateDoc(doc(db, "events", eventData.id), {
+            status: 'ended'
+        });
+        setEventData((prev: any) => ({ ...prev, status: 'ended' }));
+        setShowEndEventModal(false);
+        // Alert yerine bunu kullanıyoruz:
+        setSuccessMessage("Etkinlik başarıyla sonlandırıldı. Artık salt okunur modda.");
+    } catch (error) {
+        console.error("Hata:", error);
+        alert("Bir hata oluştu.");
     }
   };
 
@@ -255,7 +281,16 @@ export default function Dashboard() {
             </div>
             <div>
                 <h1 className="text-lg font-bold text-gray-900 leading-tight">{eventData.eventName}</h1>
-                <p className="text-xs text-gray-500 uppercase tracking-wider font-semibold">{eventData.eventType}</p>
+                <div className="flex items-center gap-2">
+                    <p className="text-xs text-gray-500 uppercase tracking-wider font-semibold">{eventData.eventType}</p>
+                    {/* --- YENİ EKLENECEK KISIM --- */}
+                    {eventData.status === 'ended' && (
+                        <span className="text-[10px] bg-red-100 text-red-600 px-2 py-0.5 rounded-full font-bold flex items-center gap-1">
+                            <Lock size={10} /> SONLANDI
+                        </span>
+                    )}
+                    {/* --------------------------- */}
+                </div>
             </div>
         </div>
         <div className="flex items-center gap-3">
@@ -660,9 +695,69 @@ export default function Dashboard() {
                         </div>
                     </div>
                 </div>
+                {/* --- DANGER ZONE (YENİ EKLENECEK) --- */}
+                <div className="border border-red-200 rounded-xl overflow-hidden mt-12 bg-white">
+                    <div className="bg-red-50 px-6 py-4 border-b border-red-100 flex items-center gap-3">
+                        <AlertTriangle className="text-red-600" size={20} />
+                        <h3 className="text-red-900 font-bold">Tehlikeli Bölge</h3>
+                    </div>
+                    <div className="p-6 flex flex-col md:flex-row items-center justify-between gap-6">
+                        <div>
+                            <h4 className="font-bold text-gray-900 mb-1">Etkinliği Sonlandır</h4>
+                            <p className="text-sm text-gray-500 max-w-lg">
+                                Etkinliği sonlandırdığınızda misafirler artık medya yükleyemez ve galeriye erişemez. 
+                                Sadece yönetici olarak siz arşivinize erişebilirsiniz.
+                            </p>
+                        </div>
+                        <button 
+                            onClick={() => setShowEndEventModal(true)}
+                            disabled={eventData.status === 'ended'}
+                            className={`px-6 py-3 rounded-xl font-bold text-sm flex items-center gap-2 transition-colors ${
+                                eventData.status === 'ended' 
+                                ? 'bg-gray-100 text-gray-400 cursor-not-allowed' 
+                                : 'bg-white border-2 border-red-100 text-red-600 hover:bg-red-50 hover:border-red-200'
+                            }`}
+                        >
+                            <Power size={18} />
+                            {eventData.status === 'ended' ? 'Etkinlik Sonlandı' : 'Etkinliği Bitir'}
+                        </button>
+                    </div>
+                </div>
             </div>
         )}
       </main>
+
+      {/* --- END EVENT MODAL (YENİ) --- */}
+      {showEndEventModal && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4">
+            <div className="absolute inset-0 bg-slate-900/60 backdrop-blur-sm" onClick={() => setShowEndEventModal(false)}></div>
+            <div className="relative bg-white w-full max-w-sm rounded-2xl shadow-2xl overflow-hidden animate-in zoom-in-95 duration-300">
+                <div className="p-6 text-center">
+                    <div className="w-16 h-16 bg-red-100 text-red-600 rounded-full flex items-center justify-center mx-auto mb-4">
+                        <Power size={32} />
+                    </div>
+                    <h2 className="text-xl font-bold text-gray-900 mb-2">Emin misiniz?</h2>
+                    <p className="text-sm text-gray-500 mb-6">
+                        Etkinliği sonlandırmak üzeresiniz. Bu işlem geri alınamaz ve misafir erişimi kapatılacaktır.
+                    </p>
+                    <div className="flex gap-3">
+                        <button 
+                            onClick={() => setShowEndEventModal(false)}
+                            className="flex-1 py-3 font-bold rounded-xl bg-gray-100 text-gray-700 hover:bg-gray-200 transition-colors"
+                        >
+                            Vazgeç
+                        </button>
+                        <button 
+                            onClick={handleEndEvent}
+                            className="flex-1 py-3 font-bold rounded-xl bg-red-600 text-white hover:bg-red-700 transition-colors shadow-lg shadow-red-200"
+                        >
+                            Evet, Bitir
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+      )}
 
       {/* --- UPGRADE MODAL --- */}
       {showUpgradeModal && (
@@ -723,7 +818,27 @@ export default function Dashboard() {
             </div>
         </div>
       )}
-
+{/* --- SUCCESS MODAL (YENİ) --- */}
+      {successMessage && (
+        <div className="fixed inset-0 z-[90] flex items-center justify-center p-4">
+            <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={() => setSuccessMessage(null)}></div>
+            <div className="relative bg-white w-full max-w-sm rounded-2xl shadow-2xl overflow-hidden animate-in zoom-in-95 duration-300">
+                <div className="p-6 text-center">
+                    <div className="w-16 h-16 bg-green-100 text-green-600 rounded-full flex items-center justify-center mx-auto mb-4">
+                        <Check size={32} strokeWidth={3} />
+                    </div>
+                    <h2 className="text-xl font-bold text-gray-900 mb-2">İşlem Başarılı</h2>
+                    <p className="text-sm text-gray-500 mb-6">{successMessage}</p>
+                    <button 
+                        onClick={() => setSuccessMessage(null)}
+                        className="w-full py-3 font-bold rounded-xl bg-gray-900 text-white hover:bg-gray-800 transition-colors"
+                    >
+                        Tamam
+                    </button>
+                </div>
+            </div>
+        </div>
+      )}
       {/* LIGHTBOX */}
       {selectedPhoto && (
         <div className="fixed inset-0 z-50 bg-black/95 backdrop-blur-md flex items-center justify-center p-4 animate-in fade-in duration-200" onClick={() => setSelectedPhoto(null)}>

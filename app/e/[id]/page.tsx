@@ -11,7 +11,7 @@ import { ref, uploadBytes, getDownloadURL, uploadBytesResumable } from "firebase
 import { 
   Loader2, Camera, Image as ImageIcon, Video, Lock, Globe, 
   Trash2, User, Heart, X, AlertCircle, MessageSquare, 
-  Send, Mic, Square, Play, Pause, Sparkles
+  Send, Mic, Square, Play, Pause, Sparkles, CalendarX
 } from "lucide-react";
 
 import { THEMES } from "@/lib/themes";
@@ -424,6 +424,11 @@ export default function EventPage({ params }: { params: Promise<{ id: string }> 
   };
 
   const startRecording = async () => {
+    // --- YENİ ---
+    if (isEventEnded) {
+        setErrorMessage("Etkinlik sonlandırıldığı için ses kaydı yapılamaz.");
+        return;
+    }
     try {
         const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
         const mediaRecorder = new MediaRecorder(stream);
@@ -450,6 +455,11 @@ export default function EventPage({ params }: { params: Promise<{ id: string }> 
 
   const handleSendMessage = async (e: React.FormEvent) => {
       e.preventDefault();
+      // --- YENİ: ETKİNLİK BİTTİ Mİ KONTROLÜ ---
+      if (isEventEnded) {
+          setErrorMessage("Etkinlik sonlandırıldığı için deftere yazılamaz.");
+          return;
+      }
       if (!newMessage.trim() && !audioBlob) return;
       setIsSendingMessage(true);
       try {
@@ -468,6 +478,11 @@ export default function EventPage({ params }: { params: Promise<{ id: string }> 
   };
 
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (isEventEnded) {
+        setErrorMessage("Etkinlik sonlandırıldığı için yeni medya yüklenemez.");
+        if (fileInputRef.current) fileInputRef.current.value = "";
+        return;
+    }
     if (!e.target.files || e.target.files.length === 0) return;
     const files = Array.from(e.target.files);
     
@@ -544,6 +559,10 @@ export default function EventPage({ params }: { params: Promise<{ id: string }> 
 };
 
   if (!isLoaded || isEventLoading) return <div className="h-screen flex items-center justify-center bg-gray-50"><Loader2 className="animate-spin text-indigo-600" size={32} /></div>;
+// --- YENİ: KAPI BEKÇİSİ (GATEKEEPER) ---
+  // Status 'ended' mi VEYA süre (createdAt + 30 gün) dolmuş mu?
+ const isEventEnded = eventData?.status === 'ended' || (eventData?.expiresAt && new Date() > new Date(eventData.expiresAt.seconds * 1000));
+
   const displayList = activeTab === "feed" ? feedMedia : myMedia; 
 
   return (
@@ -611,10 +630,22 @@ export default function EventPage({ params }: { params: Promise<{ id: string }> 
             </main>
         ) : (
             <>
-            {/* HEADER */}
+        {/* HEADER */}
             <header className={`border-b sticky top-0 z-30 text-center py-4 px-4 shadow-sm backdrop-blur-xl transition-colors duration-300 ${isDarkMode ? 'bg-black/60 border-white/5' : 'bg-white/80 border-gray-200'}`}>
-                <p className="text-[10px] font-extrabold tracking-widest uppercase opacity-60 mb-1" style={{ color: isDarkMode ? 'white' : primaryColor }}>{eventData?.eventType?.toUpperCase()}</p>
-                <h1 className={`text-2xl font-bold leading-tight ${activeTheme.fonts.heading}`}>{eventData?.eventName}</h1>
+                <div className="flex flex-col items-center justify-center gap-1">
+                    <p className="text-[10px] font-extrabold tracking-widest uppercase opacity-60" style={{ color: isDarkMode ? 'white' : primaryColor }}>
+                        {eventData?.eventType?.toUpperCase()}
+                    </p>
+                    
+                    {/* --- YENİ: SONLANDI UYARISI --- */}
+                    {isEventEnded && (
+                        <span className="bg-red-500 text-white text-[10px] font-bold px-2 py-0.5 rounded-full flex items-center gap-1 animate-pulse">
+                            <Lock size={10} /> SONLANDI
+                        </span>
+                    )}
+                    {/* ----------------------------- */}
+                </div>
+                <h1 className={`text-2xl font-bold leading-tight ${activeTheme.fonts.heading} mt-1`}>{eventData?.eventName}</h1>
             </header>
 
             {/* TABLAR */}
