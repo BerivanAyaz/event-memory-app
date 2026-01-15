@@ -231,7 +231,7 @@ const AudioPlayer = ({ url, duration, primaryColor, isDarkMode }: { url: string,
                 </div>
                 <span className={`text-[10px] mt-1.5 font-mono font-medium opacity-60 tracking-wide`}>{duration ? formatTime(duration) : 'Ses Kaydı'}</span>
             </div>
-            <audio ref={audioRef} src={url} onEnded={() => setPlaying(false)} className="hidden" />
+<audio ref={audioRef} src={url} onEnded={() => setPlaying(false)} className="hidden" preload="auto" playsInline />
         </div>
     );
 };
@@ -314,6 +314,7 @@ export default function EventPage({ params }: { params: Promise<{ id: string }> 
   const [recordingTime, setRecordingTime] = useState(0);
   const [audioBlob, setAudioBlob] = useState<Blob | null>(null);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const mimeTypeRef = useRef<string>("");  
   const timerRef = useRef<NodeJS.Timeout | null>(null);
   const [isUploadPublic, setIsUploadPublic] = useState(true);
   const [selectedMedia, setSelectedMedia] = useState<MediaItem | null>(null);
@@ -461,23 +462,45 @@ export default function EventPage({ params }: { params: Promise<{ id: string }> 
     }
   };
 
-  const startRecording = async () => {
+const startRecording = async () => {
     if (isEventEnded) {
         setErrorMessage("Etkinlik sonlandırıldığı için ses kaydı yapılamaz.");
         return;
     }
     try {
         const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-        const mediaRecorder = new MediaRecorder(stream);
+        
+        // 1. Cihazın desteklediği formatı bul (iOS için MP4, diğerleri için WebM)
+        let mimeType = 'audio/webm'; // Varsayılan
+        if (MediaRecorder.isTypeSupported('audio/mp4')) {
+            mimeType = 'audio/mp4'; // iOS bu formatı sever
+        } else if (MediaRecorder.isTypeSupported('audio/webm;codecs=opus')) {
+            mimeType = 'audio/webm;codecs=opus';
+        }
+        
+        // Formatı ref'e kaydet
+        mimeTypeRef.current = mimeType;
+
+        const mediaRecorder = new MediaRecorder(stream, { mimeType });
         mediaRecorderRef.current = mediaRecorder;
         const chunks: BlobPart[] = [];
-        mediaRecorder.ondataavailable = (e) => chunks.push(e.data);
-        mediaRecorder.onstop = () => { setAudioBlob(new Blob(chunks, { type: 'audio/webm' })); stream.getTracks().forEach(track => track.stop()); };
+        
+        mediaRecorder.ondataavailable = (e) => {
+            if (e.data.size > 0) chunks.push(e.data);
+        };
+        
+        mediaRecorder.onstop = () => { 
+            // 2. Blob oluştururken DOĞRU mimeType'ı kullan
+            const blob = new Blob(chunks, { type: mimeTypeRef.current });
+            setAudioBlob(blob); 
+            stream.getTracks().forEach(track => track.stop()); 
+        };
+        
         mediaRecorder.start();
         setIsRecording(true);
         setRecordingTime(0);
         timerRef.current = setInterval(() => setRecordingTime(prev => prev + 1), 1000);
-    } catch (err) { alert("Mikrofona erişilemedi."); }
+    } catch (err) { alert("Mikrofona erişilemedi. Lütfen izin verin."); }
   };
 
   const stopRecording = () => {
@@ -490,7 +513,7 @@ export default function EventPage({ params }: { params: Promise<{ id: string }> 
 
   const cancelRecording = () => { stopRecording(); setAudioBlob(null); setRecordingTime(0); };
 
-  const handleSendMessage = async (e: React.FormEvent) => {
+const handleSendMessage = async (e: React.FormEvent) => {
       e.preventDefault();
       if (isEventEnded) {
           setErrorMessage("Etkinlik sonlandırıldığı için deftere yazılamaz.");
@@ -501,7 +524,10 @@ export default function EventPage({ params }: { params: Promise<{ id: string }> 
       try {
           let downloadURL = null;
           if (audioBlob) {
-              const storageRef = ref(storage, `voice_notes/${eventId}/${Date.now()}.webm`);
+              // 3. Uzantıyı belirle (mp4 ise m4a yap, webm ise webm kalsın)
+              const extension = mimeTypeRef.current.includes('mp4') ? 'm4a' : 'webm';
+              const storageRef = ref(storage, `voice_notes/${eventId}/${Date.now()}.${extension}`);
+              
               const snapshot = await uploadBytes(storageRef, audioBlob);
               downloadURL = await getDownloadURL(snapshot.ref);
           }
