@@ -53,7 +53,7 @@ const formatTime = (seconds: number) => {
   return `${mins}:${secs.toString().padStart(2, '0')}`;
 };
 
-// YENİ: Video süresini kontrol eden fonksiyon
+// Video süresi kontrolü
 const getVideoDuration = (file: File): Promise<number> => {
   return new Promise((resolve, reject) => {
     const video = document.createElement('video');
@@ -236,7 +236,6 @@ const AudioPlayer = ({ url, duration, primaryColor, isDarkMode }: { url: string,
     );
 };
   
-// --- GÜNCELLENMİŞ LIKE BUTTON (Optimistic UI) ---
 const LikeButton = ({ item, deviceId, handleLike, isOverlay = false, isDarkMode }: any) => {
     // 1. Sunucudan gelen gerçek veriler
     const serverLiked = item.likes?.includes(deviceId);
@@ -304,6 +303,10 @@ export default function EventPage({ params }: { params: Promise<{ id: string }> 
   const [activeTab, setActiveTab] = useState<"feed" | "mine" | "guestbook" | "curator">("feed");
   const [feedMedia, setFeedMedia] = useState<MediaItem[]>([]);
   const [myMedia, setMyMedia] = useState<MediaItem[]>([]);
+  
+  // YENİ: Toplam Medya Sayısı (Gizliler dahil)
+  const [totalMediaCount, setTotalMediaCount] = useState(0);
+
   const [messages, setMessages] = useState<MessageItem[]>([]);
   const [newMessage, setNewMessage] = useState("");
   const [isSendingMessage, setIsSendingMessage] = useState(false);
@@ -357,17 +360,30 @@ export default function EventPage({ params }: { params: Promise<{ id: string }> 
 
   useEffect(() => {
     if (!deviceId) return;
+    
+    // 1. Feed: Sadece Herkese Açık (Public)
     const qFeed = query(collection(db, "media"), where("eventId", "==", eventId), where("isPublic", "==", true), orderBy("createdAt", "desc"));
+    
+    // 2. Mine: Sadece Benimkiler (Public + Private)
     const qMine = query(collection(db, "media"), where("eventId", "==", eventId), where("deviceId", "==", deviceId), orderBy("createdAt", "desc"));
+    
+    // 3. Mesajlar
     const qMessages = query(collection(db, "messages"), where("eventId", "==", eventId), orderBy("createdAt", "desc"));
+
+    // 4. YENİ: Toplam Medya Sayısı (Kota İçin - Filtresiz)
+    const qTotal = query(collection(db, "media"), where("eventId", "==", eventId));
 
     const unsubFeed = onSnapshot(qFeed, (snap) => setFeedMedia(snap.docs.map(doc => ({ id: doc.id, ...doc.data() } as MediaItem))));
     const unsubMine = onSnapshot(qMine, (snap) => setMyMedia(snap.docs.map(doc => ({ id: doc.id, ...doc.data() } as MediaItem))));
     const unsubMessages = onSnapshot(qMessages, (snap) => setMessages(snap.docs.map(doc => ({ id: doc.id, ...doc.data() } as MessageItem))));
-    return () => { unsubFeed(); unsubMine(); unsubMessages(); };
+    
+    // Kota için toplam sayıyı alıyoruz
+    const unsubTotal = onSnapshot(qTotal, (snap) => setTotalMediaCount(snap.size));
+
+    return () => { unsubFeed(); unsubMine(); unsubMessages(); unsubTotal(); };
   }, [eventId, deviceId]);
 
-  // YENİ: Lightbox açıkken veri güncellenirse (ör: like gelirse) anlık senkronize et
+  // Lightbox Senkronizasyonu
   useEffect(() => {
     if (selectedMedia) {
         const updatedItem = feedMedia.find(m => m.id === selectedMedia.id) || myMedia.find(m => m.id === selectedMedia.id);
@@ -382,20 +398,17 @@ export default function EventPage({ params }: { params: Promise<{ id: string }> 
     e.preventDefault();
     if (!inputValue.trim() || !kvkkAccepted) return;
     
-    // 1. Local Storage'a kaydet (Hızlı erişim için)
     localStorage.setItem("guestName", inputValue);
     setGuestName(inputValue);
 
-    // 2. Firebase 'guests' koleksiyonuna kaydet (Analitik ve Yönetim için)
     try {
-        // deviceId'yi döküman ID'si yapıyoruz ki aynı kişi tekrar girerse duplicate olmasın.
         await setDoc(doc(db, "guests", deviceId), {
             eventId: eventId,
             guestName: inputValue,
             deviceId: deviceId,
             lastLoginAt: serverTimestamp(),
-            status: "active" // İleride banlamak istersen 'banned' yaparsın
-        }, { merge: true }); // merge: true -> Varsa sadece tarihi günceller.
+            status: "active"
+        }, { merge: true });
     } catch (error) {
         console.error("Misafir kaydedilemedi:", error);
     }
@@ -421,15 +434,11 @@ export default function EventPage({ params }: { params: Promise<{ id: string }> 
       } catch (error) { alert("Silinemedi."); }
   };
 
-  // YENİ: Spam ve Double-Click Önleyici Like Fonksiyonu
   const handleLike = async (e: React.MouseEvent, item: MediaItem) => {
     e.stopPropagation(); 
     if (!deviceId) return;
     
-    // Eğer bu item için işlem sürüyorsa durdur
     if (processingLikes.has(item.id)) return;
-
-    // İşlem başlıyor, ID'yi sete ekle
     setProcessingLikes(prev => new Set(prev).add(item.id));
 
     const mediaRef = doc(db, "media", item.id);
@@ -437,16 +446,13 @@ export default function EventPage({ params }: { params: Promise<{ id: string }> 
     
     try {
         if (isLiked) {
-            // Beğeniyi Kaldır
             await updateDoc(mediaRef, { likes: arrayRemove(deviceId), likeCount: increment(-1) });
         } else {
-            // Beğeni Ekle
             await updateDoc(mediaRef, { likes: arrayUnion(deviceId), likeCount: increment(1) });
         }
     } catch (error) { 
         console.error(error); 
     } finally {
-        // İşlem bitti, ID'yi setten çıkar
         setProcessingLikes(prev => {
             const next = new Set(prev);
             next.delete(item.id);
@@ -456,7 +462,6 @@ export default function EventPage({ params }: { params: Promise<{ id: string }> 
   };
 
   const startRecording = async () => {
-    // --- YENİ ---
     if (isEventEnded) {
         setErrorMessage("Etkinlik sonlandırıldığı için ses kaydı yapılamaz.");
         return;
@@ -487,7 +492,6 @@ export default function EventPage({ params }: { params: Promise<{ id: string }> 
 
   const handleSendMessage = async (e: React.FormEvent) => {
       e.preventDefault();
-      // --- YENİ: ETKİNLİK BİTTİ Mİ KONTROLÜ ---
       if (isEventEnded) {
           setErrorMessage("Etkinlik sonlandırıldığı için deftere yazılamaz.");
           return;
@@ -519,15 +523,13 @@ export default function EventPage({ params }: { params: Promise<{ id: string }> 
     const files = Array.from(e.target.files);
     
     // --- 1. LİMİT KONTROLÜ (ADET) ---
-    // Eğer Free plan ise ve toplam sayı + yeni yüklenecekler > 500 ise DUR.
-    if (eventData?.tier === 'free' && (feedMedia.length + files.length) > 500) {
+    // YENİ: Toplam sayıyı totalMediaCount üzerinden kontrol ediyoruz
+    if (eventData?.tier === 'free' && (totalMediaCount + files.length) > 500) {
         setErrorMessage("Ücretsiz plan limiti (500 adet) doldu!");
-        // Inputu temizle ki tekrar aynı dosyayı seçemesin
         if (fileInputRef.current) fileInputRef.current.value = "";
         return;
     }
 
-    // Limitler: Video için 100MB (Free) / 500MB (Essential+), Resim için sınır yok çünkü sıkıştıracağız.
     const maxVideoSize = eventData?.tier === 'free' ? 100 * 1024 * 1024 : 500 * 1024 * 1024;
     
     setIsUploading(true);
@@ -537,29 +539,26 @@ export default function EventPage({ params }: { params: Promise<{ id: string }> 
 
         // 1. VİDEO KONTROLÜ
         if (file.type.startsWith('video/')) {
-            // A. Boyut Kontrolü
             if (file.size > maxVideoSize) { 
                 setErrorMessage(`${file.name} çok büyük! (Max: ${eventData?.tier === 'free' ? '100MB' : '500MB'})`); 
                 continue; 
             }
 
-            // B. Süre Kontrolü (SADECE FREE PLAN İÇİN)
             if (eventData?.tier === 'free') {
                 try {
                     const duration = await getVideoDuration(file);
                     if (duration > 30) {
                         setErrorMessage(`Video çok uzun: ${file.name} (Max: 30 sn)`);
-                        continue; // Bu videoyu atla, diğerlerine geç
+                        continue; 
                     }
                 } catch (err) {
                     console.error("Video süresi okunamadı, risk alıp yükleniyor...", err);
                 }
             }
         } 
-        // 2. RESİM SIKIŞTIRMA (Sihirli Dokunuş ✨)
+        // 2. RESİM SIKIŞTIRMA
         else if (file.type.startsWith('image/')) {
             setCurrentFileName(`Sıkıştırılıyor: ${file.name}...`);
-            // Yardımcı fonksiyonu çağırıyoruz
             file = await compressImage(file); 
         }
 
@@ -588,12 +587,11 @@ export default function EventPage({ params }: { params: Promise<{ id: string }> 
         } catch (error) { setErrorMessage("Yükleme hatası."); }
     }
     setIsUploading(false); setUploadProgress(0); setCurrentFileName(""); setActiveTab("feed"); if (fileInputRef.current) fileInputRef.current.value = "";
-};
+  };
 
   if (!isLoaded || isEventLoading) return <div className="h-screen flex items-center justify-center bg-gray-50"><Loader2 className="animate-spin text-indigo-600" size={32} /></div>;
-// --- YENİ: KAPI BEKÇİSİ (GATEKEEPER) ---
-  // Status 'ended' mi VEYA süre (createdAt + 30 gün) dolmuş mu?
- const isEventEnded = eventData?.status === 'ended' || (eventData?.expiresAt && new Date() > new Date(eventData.expiresAt.seconds * 1000));
+
+  const isEventEnded = eventData?.status === 'ended' || (eventData?.expiresAt && new Date() > new Date(eventData.expiresAt.seconds * 1000));
 
   const displayList = activeTab === "feed" ? feedMedia : myMedia; 
 
@@ -615,7 +613,6 @@ export default function EventPage({ params }: { params: Promise<{ id: string }> 
                     </div>
                  <form onSubmit={handleLogin} className="space-y-6">
                         <div className="relative group">
-                            {/* İkon: Dark modda beyaz, light modda gri */}
                             <User className={`absolute left-5 top-1/2 -translate-y-1/2 transition-opacity group-focus-within:opacity-100 ${isDarkMode ? 'text-white/50' : 'text-gray-400'}`} size={20} />
                             
                             <input 
@@ -624,7 +621,6 @@ export default function EventPage({ params }: { params: Promise<{ id: string }> 
                                 className={`w-full pl-14 pr-6 py-4 rounded-2xl border-2 outline-none transition-all duration-300 font-medium ${inputClass}`}
                                 style={{ 
                                     '--tw-ring-color': primaryColor, 
-                                    // ÖNEMLİ: Light modda gri bir sınır ekliyoruz ki kutu belli olsun
                                     borderColor: isDarkMode ? 'rgba(255,255,255,0.1)' : '#E2E8F0' 
                                 } as any}
                                 value={inputValue} 
@@ -637,7 +633,6 @@ export default function EventPage({ params }: { params: Promise<{ id: string }> 
                                 <input 
                                     id="kvkk" type="checkbox" 
                                     checked={kvkkAccepted} onChange={(e) => setKvkkAccepted(e.target.checked)} 
-                                    // Checkbox sınırları belirginleştirildi
                                     className="peer h-5 w-5 cursor-pointer appearance-none rounded-md border-2 border-gray-300 checked:border-transparent checked:bg-current transition-all"
                                     style={{ color: primaryColor }}
                                 />
@@ -651,7 +646,6 @@ export default function EventPage({ params }: { params: Promise<{ id: string }> 
                         <button 
                             type="submit" 
                             disabled={!inputValue.trim() || !kvkkAccepted} 
-                            // Buton artık temiz. Rengi primaryColor neyse o olacak.
                             className="w-full py-4 text-white font-bold text-lg rounded-2xl disabled:opacity-50 disabled:cursor-not-allowed transition-all shadow-xl hover:shadow-2xl hover:-translate-y-1 active:translate-y-0 active:scale-95 flex items-center justify-center gap-2"
                             style={{ backgroundColor: primaryColor }}
                         >
@@ -662,20 +656,17 @@ export default function EventPage({ params }: { params: Promise<{ id: string }> 
             </main>
         ) : (
             <>
-        {/* HEADER */}
+            {/* HEADER */}
             <header className={`border-b sticky top-0 z-30 text-center py-4 px-4 shadow-sm backdrop-blur-xl transition-colors duration-300 ${isDarkMode ? 'bg-black/60 border-white/5' : 'bg-white/80 border-gray-200'}`}>
                 <div className="flex flex-col items-center justify-center gap-1">
                     <p className="text-[10px] font-extrabold tracking-widest uppercase opacity-60" style={{ color: isDarkMode ? 'white' : primaryColor }}>
                         {eventData?.eventType?.toUpperCase()}
                     </p>
-                    
-                    {/* --- YENİ: SONLANDI UYARISI --- */}
                     {isEventEnded && (
                         <span className="bg-red-500 text-white text-[10px] font-bold px-2 py-0.5 rounded-full flex items-center gap-1 animate-pulse">
                             <Lock size={10} /> SONLANDI
                         </span>
                     )}
-                    {/* ----------------------------- */}
                 </div>
                 <h1 className={`text-2xl font-bold leading-tight ${activeTheme.fonts.heading} mt-1`}>{eventData?.eventName}</h1>
             </header>
@@ -693,14 +684,12 @@ export default function EventPage({ params }: { params: Promise<{ id: string }> 
             </div>
 
             {/* İÇERİK */}
-{/* İÇERİK */}
             <div className="px-3 py-6 max-w-7xl mx-auto min-h-[60vh]">
                 
                 {/* 1. GALERİ VE BENİMKİLER (GRID) */}
-                {/* DİKKAT: Burayı activeTab !== 'guestbook' yerine bu hale getirdik */}
-               {(activeTab === 'feed' || activeTab === 'mine') && (
+                {(activeTab === 'feed' || activeTab === 'mine') && (
                     <>
-{/* --- YENİ EKLENEN KISIM: ETKİNLİK KOTA BARI (Sadece Free Paket ve Feed Sekmesi İçin) --- */}
+                        {/* KOTA BARI (Sadece Free ve Feed için) - ARTIK TOTAL SAYI İLE */}
                         {eventData?.tier === 'free' && activeTab === 'feed' && (
                             <div className="mb-6 bg-white/50 backdrop-blur-sm border border-gray-200 p-4 rounded-2xl shadow-sm">
                                 <div className="flex justify-between items-end mb-2">
@@ -709,107 +698,94 @@ export default function EventPage({ params }: { params: Promise<{ id: string }> 
                                         <p className="text-[10px] opacity-60 font-medium">Toplam yükleme hakkı</p>
                                     </div>
                                     <div className="text-right">
-                                        {/* Yazı rengi de duruma göre değişsin */}
                                         <span className={`text-lg font-bold transition-colors duration-500 ${
-                                            feedMedia.length > 333 ? 'text-red-600' : 
-                                            feedMedia.length > 166 ? 'text-yellow-600' : 
+                                            totalMediaCount > 333 ? 'text-red-600' : 
+                                            totalMediaCount > 166 ? 'text-yellow-600' : 
                                             'text-green-600'
                                         }`}>
-                                            {feedMedia.length}
+                                            {totalMediaCount}
                                         </span>
                                         <span className="text-xs font-medium opacity-50"> / 500</span>
                                     </div>
                                 </div>
                                 
-                                {/* Progress Bar */}
                                 <div className="h-3 w-full bg-gray-200 rounded-full overflow-hidden relative">
                                     <motion.div 
                                         initial={{ width: 0 }}
                                         animate={{ 
-                                            width: `${Math.min((feedMedia.length / 500) * 100, 100)}%`,
-                                            // İŞTE BURASI: Doluluk oranına göre arka plan rengini değiştiriyoruz
-                                            backgroundColor: feedMedia.length > 333 ? "#ef4444" : feedMedia.length > 166 ? "#eab308" : "#22c55e"
+                                            width: `${Math.min((totalMediaCount / 500) * 100, 100)}%`,
+                                            backgroundColor: totalMediaCount > 333 ? "#ef4444" : totalMediaCount > 166 ? "#eab308" : "#22c55e"
                                         }}
                                         transition={{ duration: 1, ease: "easeOut" }}
                                         className="h-full rounded-full relative"
                                     >
-                                        {/* Işıltı Efekti */}
                                         <div className="absolute top-0 left-0 bottom-0 w-full bg-gradient-to-r from-transparent via-white/30 to-transparent -translate-x-full animate-[shimmer_2s_infinite]"></div>
                                     </motion.div>
                                 </div>
                                 
-                                {/* Uyarı Metinleri */}
-                                {feedMedia.length >= 450 && feedMedia.length < 500 && (
-                                    <p className="text-[10px] text-orange-600 font-bold mt-2 flex items-center gap-1">
-                                        <AlertCircle size={10} /> Dikkat! Kota dolmak üzere.
-                                    </p>
+                                {totalMediaCount >= 450 && totalMediaCount < 500 && (
+                                    <p className="text-[10px] text-orange-600 font-bold mt-2 flex items-center gap-1"><AlertCircle size={10} /> Dikkat! Kota dolmak üzere.</p>
                                 )}
-                                {feedMedia.length >= 500 && (
-                                    <p className="text-[10px] text-red-600 font-bold mt-2 flex items-center gap-1">
-                                        <X size={10} /> Kota doldu! Yeni yükleme yapılamaz.
-                                    </p>
+                                {totalMediaCount >= 500 && (
+                                    <p className="text-[10px] text-red-600 font-bold mt-2 flex items-center gap-1"><X size={10} /> Kota doldu! Yeni yükleme yapılamaz.</p>
                                 )}
                             </div>
                         )}
-                        {/* -------------------------------------------------------------------------- */}
-                    <motion.div className="columns-2 gap-3 space-y-3 pb-24">
-                        <AnimatePresence mode="popLayout">
-                        {displayList.length === 0 ? (
-                        <div className="flex flex-col items-center justify-center py-24 text-center opacity-60 break-inside-avoid">
-                            <div className="bg-current opacity-10 p-6 rounded-full mb-4"> {activeTab === 'feed' ? <ImageIcon size={48} /> : <Camera size={48} />} </div>
-                            <p className="font-bold text-xl">{activeTab === "feed" ? "Henüz fotoğraf yok." : "Henüz bir yüklemen yok."}</p>
-                        </div>
-                        ) : (
-                            displayList.map((item) => (
-                            <motion.div 
-                                key={item.id} 
-                                onClick={() => setSelectedMedia(item)} 
-                                className={`break-inside-avoid relative group cursor-pointer rounded-2xl overflow-hidden shadow-sm transition-all duration-300 ${isDarkMode ? 'bg-white/5' : 'bg-gray-100'}`}
-                                initial={{ opacity: 0, scale: 0.9 }}
-                                animate={{ opacity: 1, scale: 1 }}
-                                transition={{ duration: 0.3 }}
-                                layout
-                            >
-                            {item.type === 'video' ? (
-                                <video src={item.url + "#t=0.5"} className="w-full h-auto object-cover" />
+
+                        <motion.div className="columns-2 gap-3 space-y-3 pb-24">
+                            <AnimatePresence mode="popLayout">
+                            {displayList.length === 0 ? (
+                            <div className="flex flex-col items-center justify-center py-24 text-center opacity-60 break-inside-avoid">
+                                <div className="bg-current opacity-10 p-6 rounded-full mb-4"> {activeTab === 'feed' ? <ImageIcon size={48} /> : <Camera size={48} />} </div>
+                                <p className="font-bold text-xl">{activeTab === "feed" ? "Henüz fotoğraf yok." : "Henüz bir yüklemen yok."}</p>
+                            </div>
                             ) : (
-                                <img 
-                                    src={getThumbnailUrl(item.url)} // <-- BURASI DEĞİŞTİ: 30KB'lık versiyonu çağırıyoruz
-                                    className="w-full h-auto object-cover" 
-                                    loading="lazy" 
-                                    // İpucu: Resim yüklenemezse (henüz thumbnail oluşmadıysa) orijinali göster
-                                    onError={(e) => { e.currentTarget.src = item.url; }} 
-                                />
-                            )}    
-                            {item.type === 'video' && (
-                                <div className="absolute inset-0 flex items-center justify-center pointer-events-none z-10">
-                                    <div className="bg-black/30 backdrop-blur-sm p-3 rounded-full border border-white/30 shadow-lg group-hover:scale-110 transition-transform duration-300">
-                                        <Play size={24} className="text-white fill-white" />
+                                displayList.map((item) => (
+                                <motion.div 
+                                    key={item.id} 
+                                    onClick={() => setSelectedMedia(item)} 
+                                    className={`break-inside-avoid relative group cursor-pointer rounded-2xl overflow-hidden shadow-sm transition-all duration-300 ${isDarkMode ? 'bg-white/5' : 'bg-gray-100'}`}
+                                    initial={{ opacity: 0, scale: 0.9 }}
+                                    animate={{ opacity: 1, scale: 1 }}
+                                    transition={{ duration: 0.3 }}
+                                    layout
+                                >
+                                {item.type === 'video' ? (
+                                    <video src={item.url + "#t=0.5"} className="w-full h-auto object-cover" />
+                                ) : (
+                                    <img 
+                                        src={getThumbnailUrl(item.url)} 
+                                        className="w-full h-auto object-cover" 
+                                        loading="lazy" 
+                                        onError={(e) => { e.currentTarget.src = item.url; }} 
+                                    />
+                                )}    
+                                {item.type === 'video' && (
+                                    <div className="absolute inset-0 flex items-center justify-center pointer-events-none z-10">
+                                        <div className="bg-black/30 backdrop-blur-sm p-3 rounded-full border border-white/30 shadow-lg group-hover:scale-110 transition-transform duration-300">
+                                            <Play size={24} className="text-white fill-white" />
+                                        </div>
                                     </div>
-                                </div>
+                                )}
+                                    <div className="absolute top-2 right-2 z-20" onClick={(e) => e.stopPropagation()}>
+                                        <LikeButton item={item} deviceId={deviceId} handleLike={handleLike} isOverlay={true} isDarkMode={isDarkMode} />
+                                    </div>
+
+                                    {!item.isPublic && <div className="absolute bottom-2 left-2 right-2"><span className="bg-black/60 text-white text-[10px] font-bold px-2 py-1 rounded-lg inline-flex items-center gap-1 backdrop-blur-md"><Lock size={10} /> Gizli</span></div>}
+                                </motion.div>
+                                ))
                             )}
-                                <div className="absolute top-2 right-2 z-20" onClick={(e) => e.stopPropagation()}>
-                                    <LikeButton item={item} deviceId={deviceId} handleLike={handleLike} isOverlay={true} isDarkMode={isDarkMode} />
-                                </div>
-
-                                {!item.isPublic && <div className="absolute bottom-2 left-2 right-2"><span className="bg-black/60 text-white text-[10px] font-bold px-2 py-1 rounded-lg inline-flex items-center gap-1 backdrop-blur-md"><Lock size={10} /> Gizli</span></div>}
-                            </motion.div>
-                            ))
-                        )}
-                        </AnimatePresence>
-                    </motion.div>
-                 </> )}
-
-                {/* 2. INSTACURATOR (YENİ EKLEDİĞİMİZ KISIM) */}
-                {activeTab === 'curator' && (
-                    <InstaCurator 
-                        mediaList={feedMedia} 
-                        primaryColor={primaryColor} 
-                        isDarkMode={isDarkMode} 
-                    />
+                            </AnimatePresence>
+                        </motion.div>
+                    </> 
                 )}
 
-                {/* 3. DEFTER (GUESTBOOK) */}
+                {/* 2. INSTACURATOR */}
+                {activeTab === 'curator' && (
+                    <InstaCurator mediaList={feedMedia} primaryColor={primaryColor} isDarkMode={isDarkMode} />
+                )}
+
+                {/* 3. DEFTER */}
                 {activeTab === 'guestbook' && (
                     <div className="max-w-md mx-auto space-y-4 pb-24">
                         {messages.length === 0 ? (
@@ -830,10 +806,7 @@ export default function EventPage({ params }: { params: Promise<{ id: string }> 
                                         <span className="text-[10px] opacity-50 font-mono font-medium">{msg.createdAt?.seconds ? new Date(msg.createdAt.seconds * 1000).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'}) : ''}</span>
                                     </div>
                                     {msg.deviceId === deviceId && (
-                                        <button 
-                                            onClick={(e) => { e.stopPropagation(); confirmDeleteMessage(msg.id); }} 
-                                            className="absolute top-4 right-4 p-2 bg-red-500/10 rounded-full text-red-500 hover:bg-red-500 hover:text-white transition-all z-50 cursor-pointer"
-                                        >
+                                        <button onClick={(e) => { e.stopPropagation(); confirmDeleteMessage(msg.id); }} className="absolute top-4 right-4 p-2 bg-red-500/10 rounded-full text-red-500 hover:bg-red-500 hover:text-white transition-all z-50 cursor-pointer">
                                             <Trash2 size={16} />
                                         </button>
                                     )}
@@ -900,7 +873,7 @@ export default function EventPage({ params }: { params: Promise<{ id: string }> 
             </div>
         )}
 
-        {/* ERROR MODAL (YENİ EKLENDİ - HATA MESAJLARI İÇİN) */}
+        {/* ERROR MODAL */}
         {errorMessage && (
             <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/80 backdrop-blur-md p-4">
                 <div className={`rounded-3xl p-8 max-w-sm w-full text-center shadow-2xl border ${isDarkMode ? 'bg-gray-900 border-white/10 text-white' : 'bg-white border-white text-gray-900'}`}>
