@@ -16,10 +16,10 @@ import {
 
 import { THEMES } from "@/lib/themes";
 import { motion, AnimatePresence } from "framer-motion";
-import InstaCurator from "@/components/InstaCurator"; // YENİ
-import { RefreshCw, Wand2 } from "lucide-react"; // İkonlar için
+import InstaCurator from "@/components/InstaCurator"; 
 import { compressImage } from "@/lib/compression";
 import { getThumbnailUrl } from "@/lib/utils"; 
+
 // =================================================================================================
 // 1. TİP TANIMLAMALARI VE YARDIMCI FONKSİYONLAR
 // =================================================================================================
@@ -51,6 +51,22 @@ const formatTime = (seconds: number) => {
   const mins = Math.floor(seconds / 60);
   const secs = seconds % 60;
   return `${mins}:${secs.toString().padStart(2, '0')}`;
+};
+
+// YENİ: Video süresini kontrol eden fonksiyon
+const getVideoDuration = (file: File): Promise<number> => {
+  return new Promise((resolve, reject) => {
+    const video = document.createElement('video');
+    video.preload = 'metadata';
+    video.onloadedmetadata = () => {
+      window.URL.revokeObjectURL(video.src);
+      resolve(video.duration);
+    }
+    video.onerror = () => {
+      reject("Video süresi okunamadı");
+    }
+    video.src = URL.createObjectURL(file);
+  });
 };
 
 // =================================================================================================
@@ -455,19 +471,42 @@ export default function EventPage({ params }: { params: Promise<{ id: string }> 
     if (!e.target.files || e.target.files.length === 0) return;
     const files = Array.from(e.target.files);
     
+    // --- 1. LİMİT KONTROLÜ (ADET) ---
+    // Eğer Free plan ise ve toplam sayı + yeni yüklenecekler > 500 ise DUR.
+    if (eventData?.tier === 'free' && (feedMedia.length + files.length) > 500) {
+        setErrorMessage("Ücretsiz plan limiti (500 adet) doldu!");
+        // Inputu temizle ki tekrar aynı dosyayı seçemesin
+        if (fileInputRef.current) fileInputRef.current.value = "";
+        return;
+    }
+
     // Limitler: Video için 100MB (Free) / 500MB (Essential+), Resim için sınır yok çünkü sıkıştıracağız.
     const maxVideoSize = eventData?.tier === 'free' ? 100 * 1024 * 1024 : 500 * 1024 * 1024;
     
     setIsUploading(true);
     
     for (let i = 0; i < files.length; i++) {
-        let file = files[i]; // 'const' yerine 'let' yaptık çünkü içeriği değişebilir
+        let file = files[i]; 
 
-        // 1. VİDEO KONTROLÜ (Sıkıştırma Yok, Sadece Boyut Kontrolü)
+        // 1. VİDEO KONTROLÜ
         if (file.type.startsWith('video/')) {
+            // A. Boyut Kontrolü
             if (file.size > maxVideoSize) { 
                 setErrorMessage(`${file.name} çok büyük! (Max: ${eventData?.tier === 'free' ? '100MB' : '500MB'})`); 
                 continue; 
+            }
+
+            // B. Süre Kontrolü (SADECE FREE PLAN İÇİN)
+            if (eventData?.tier === 'free') {
+                try {
+                    const duration = await getVideoDuration(file);
+                    if (duration > 30) {
+                        setErrorMessage(`Video çok uzun: ${file.name} (Max: 30 sn)`);
+                        continue; // Bu videoyu atla, diğerlerine geç
+                    }
+                } catch (err) {
+                    console.error("Video süresi okunamadı, risk alıp yükleniyor...", err);
+                }
             }
         } 
         // 2. RESİM SIKIŞTIRMA (Sihirli Dokunuş ✨)
@@ -596,7 +635,60 @@ export default function EventPage({ params }: { params: Promise<{ id: string }> 
                 
                 {/* 1. GALERİ VE BENİMKİLER (GRID) */}
                 {/* DİKKAT: Burayı activeTab !== 'guestbook' yerine bu hale getirdik */}
-                {(activeTab === 'feed' || activeTab === 'mine') && (
+               {(activeTab === 'feed' || activeTab === 'mine') && (
+                    <>
+{/* --- YENİ EKLENEN KISIM: ETKİNLİK KOTA BARI (Sadece Free Paket ve Feed Sekmesi İçin) --- */}
+                        {eventData?.tier === 'free' && activeTab === 'feed' && (
+                            <div className="mb-6 bg-white/50 backdrop-blur-sm border border-gray-200 p-4 rounded-2xl shadow-sm">
+                                <div className="flex justify-between items-end mb-2">
+                                    <div>
+                                        <h4 className="text-xs font-bold uppercase tracking-wider opacity-70">Etkinlik Kotası</h4>
+                                        <p className="text-[10px] opacity-60 font-medium">Toplam yükleme hakkı</p>
+                                    </div>
+                                    <div className="text-right">
+                                        {/* Yazı rengi de duruma göre değişsin */}
+                                        <span className={`text-lg font-bold transition-colors duration-500 ${
+                                            feedMedia.length > 333 ? 'text-red-600' : 
+                                            feedMedia.length > 166 ? 'text-yellow-600' : 
+                                            'text-green-600'
+                                        }`}>
+                                            {feedMedia.length}
+                                        </span>
+                                        <span className="text-xs font-medium opacity-50"> / 500</span>
+                                    </div>
+                                </div>
+                                
+                                {/* Progress Bar */}
+                                <div className="h-3 w-full bg-gray-200 rounded-full overflow-hidden relative">
+                                    <motion.div 
+                                        initial={{ width: 0 }}
+                                        animate={{ 
+                                            width: `${Math.min((feedMedia.length / 500) * 100, 100)}%`,
+                                            // İŞTE BURASI: Doluluk oranına göre arka plan rengini değiştiriyoruz
+                                            backgroundColor: feedMedia.length > 333 ? "#ef4444" : feedMedia.length > 166 ? "#eab308" : "#22c55e"
+                                        }}
+                                        transition={{ duration: 1, ease: "easeOut" }}
+                                        className="h-full rounded-full relative"
+                                    >
+                                        {/* Işıltı Efekti */}
+                                        <div className="absolute top-0 left-0 bottom-0 w-full bg-gradient-to-r from-transparent via-white/30 to-transparent -translate-x-full animate-[shimmer_2s_infinite]"></div>
+                                    </motion.div>
+                                </div>
+                                
+                                {/* Uyarı Metinleri */}
+                                {feedMedia.length >= 450 && feedMedia.length < 500 && (
+                                    <p className="text-[10px] text-orange-600 font-bold mt-2 flex items-center gap-1">
+                                        <AlertCircle size={10} /> Dikkat! Kota dolmak üzere.
+                                    </p>
+                                )}
+                                {feedMedia.length >= 500 && (
+                                    <p className="text-[10px] text-red-600 font-bold mt-2 flex items-center gap-1">
+                                        <X size={10} /> Kota doldu! Yeni yükleme yapılamaz.
+                                    </p>
+                                )}
+                            </div>
+                        )}
+                        {/* -------------------------------------------------------------------------- */}
                     <motion.div className="columns-2 gap-3 space-y-3 pb-24">
                         <AnimatePresence mode="popLayout">
                         {displayList.length === 0 ? (
@@ -643,7 +735,7 @@ export default function EventPage({ params }: { params: Promise<{ id: string }> 
                         )}
                         </AnimatePresence>
                     </motion.div>
-                )}
+                 </> )}
 
                 {/* 2. INSTACURATOR (YENİ EKLEDİĞİMİZ KISIM) */}
                 {activeTab === 'curator' && (
@@ -742,6 +834,18 @@ export default function EventPage({ params }: { params: Promise<{ id: string }> 
                 <h3 className="text-2xl font-bold mb-2">Yükleniyor...</h3>
                 <p className="text-sm text-white/50 mb-8">{currentFileName}</p>
                 <div className="w-full max-w-xs bg-white/5 rounded-full h-2 overflow-hidden"><div className="h-full transition-all duration-300" style={{ width: `${uploadProgress}%`, backgroundColor: primaryColor }}/></div>
+            </div>
+        )}
+
+        {/* ERROR MODAL (YENİ EKLENDİ - HATA MESAJLARI İÇİN) */}
+        {errorMessage && (
+            <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/80 backdrop-blur-md p-4">
+                <div className={`rounded-3xl p-8 max-w-sm w-full text-center shadow-2xl border ${isDarkMode ? 'bg-gray-900 border-white/10 text-white' : 'bg-white border-white text-gray-900'}`}>
+                    <AlertCircle size={48} className="mx-auto mb-4 text-red-500" />
+                    <h3 className="text-xl font-bold mb-2">Dikkat</h3>
+                    <p className="text-sm opacity-80 mb-6">{errorMessage}</p>
+                    <button onClick={() => setErrorMessage(null)} className="w-full py-3 font-bold rounded-2xl bg-gray-100 text-gray-900 hover:bg-gray-200">Tamam</button>
+                </div>
             </div>
         )}
 
