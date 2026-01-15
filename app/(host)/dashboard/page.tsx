@@ -41,6 +41,7 @@ export default function Dashboard() {
   // UI States (Modal & Copy)
   const [showUpgradeModal, setShowUpgradeModal] = useState(false);
   const [showEndEventModal, setShowEndEventModal] = useState(false); 
+  const [photoToDelete, setPhotoToDelete] = useState<string | null>(null); // YENİ: Silme Modalı İçin
   const [successMessage, setSuccessMessage] = useState<string | null>(null); 
   const [linkCopied, setLinkCopied] = useState(false); 
 
@@ -130,8 +131,7 @@ export default function Dashboard() {
     }
   };
 
-  // ETKİNLİĞİ MANUEL BİTİRME (YENİ)
-// ETKİNLİĞİ MANUEL BİTİRME
+  // ETKİNLİĞİ MANUEL BİTİRME
   const handleEndEvent = async () => {
     if (!eventData?.id) return;
     
@@ -141,7 +141,6 @@ export default function Dashboard() {
         });
         setEventData((prev: any) => ({ ...prev, status: 'ended' }));
         setShowEndEventModal(false);
-        // Alert yerine bunu kullanıyoruz:
         setSuccessMessage("Etkinlik başarıyla sonlandırıldı. Artık salt okunur modda.");
     } catch (error) {
         console.error("Hata:", error);
@@ -176,12 +175,23 @@ export default function Dashboard() {
       }
   };
 
-  // FOTOĞRAF SİLME
-  const handleDeletePhoto = async (photoId: string) => {
-      if(!confirm("Bu fotoğrafı silmek istediğine emin misin?")) return;
+  // FOTOĞRAF SİLME İSTEĞİ (Sadece State'i günceller)
+  const handleDeleteRequest = (photoId: string) => {
+      setPhotoToDelete(photoId);
+  }
+
+  // FOTOĞRAF SİLME İŞLEMİ (Onaylanınca çalışır)
+  const executeDeletePhoto = async () => {
+      if (!photoToDelete) return;
       try {
-          await deleteDoc(doc(db, "media", photoId));
-          if (selectedPhoto?.id === photoId) setSelectedPhoto(null);
+          await deleteDoc(doc(db, "media", photoToDelete));
+          
+          // Eğer silinen fotoğraf o an açık olan ise Lightbox'ı kapat
+          if (selectedPhoto?.id === photoToDelete) {
+              setSelectedPhoto(null);
+          }
+          
+          setPhotoToDelete(null); // Modalı kapat
       } catch (error) {
           console.error("Silme hatası:", error);
           alert("Silinemedi.");
@@ -192,10 +202,9 @@ export default function Dashboard() {
   const handleDownloadZip = async () => {
     if (photos.length === 0) return alert("İndirilecek anı yok.");
     
-    // YÖNETİCİ İNDİRME SINIRI KONTROLÜ BURAYA GELECEK (Backend Function ile daha güvenli olur ama şimdilik UI'da uyaralım)
     if (eventData.tier === 'free') {
         alert("Free pakette toplu indirme (ZIP) özelliği yoktur. Lütfen paketinizi yükseltin.");
-        setActiveTab('settings'); // Planlara yönlendir
+        setActiveTab('settings'); 
         return;
     }
 
@@ -228,7 +237,7 @@ export default function Dashboard() {
     }
   };
 
-  // YENİ: LINK KOPYALAMA
+  // LINK KOPYALAMA
   const handleCopyLink = () => {
     const url = `${window.location.origin}/e/${eventData.id}`;
     navigator.clipboard.writeText(url);
@@ -273,7 +282,7 @@ export default function Dashboard() {
   return (
     <div className="min-h-screen bg-gray-50 text-gray-800 pb-20 font-sans relative">
       
-      {/* HEADER - Z-INDEX 50 */}
+      {/* HEADER */}
       <header className="bg-white border-b border-gray-200 sticky top-0 z-50 px-4 md:px-6 py-4 flex items-center justify-between shadow-sm">
         <div className="flex items-center gap-2">
             <div className="w-10 h-10 bg-indigo-600 rounded-xl flex items-center justify-center text-white font-bold text-lg shadow-lg shadow-indigo-200">
@@ -283,13 +292,11 @@ export default function Dashboard() {
                 <h1 className="text-lg font-bold text-gray-900 leading-tight">{eventData.eventName}</h1>
                 <div className="flex items-center gap-2">
                     <p className="text-xs text-gray-500 uppercase tracking-wider font-semibold">{eventData.eventType}</p>
-                    {/* --- YENİ EKLENECEK KISIM --- */}
                     {eventData.status === 'ended' && (
                         <span className="text-[10px] bg-red-100 text-red-600 px-2 py-0.5 rounded-full font-bold flex items-center gap-1">
                             <Lock size={10} /> SONLANDI
                         </span>
                     )}
-                    {/* --------------------------- */}
                 </div>
             </div>
         </div>
@@ -300,7 +307,7 @@ export default function Dashboard() {
         </div>
       </header>
 
-      {/* NAVİGASYON (TABS) - Z-INDEX 40 */}
+      {/* NAVİGASYON (TABS) */}
       <div className="bg-white border-b border-gray-200 sticky top-[73px] z-40 overflow-x-auto no-scrollbar">
           <div className="max-w-7xl mx-auto px-4 md:px-6 flex gap-6">
               <button onClick={() => setActiveTab('overview')} className={`py-4 text-sm font-bold flex items-center gap-2 border-b-2 transition-colors ${activeTab === 'overview' ? 'border-indigo-600 text-indigo-600' : 'border-transparent text-gray-500 hover:text-gray-800'}`}>
@@ -371,7 +378,7 @@ export default function Dashboard() {
                     </div>
                 </section>
 
-                {/* SAĞ: GALERİ */}
+                {/* SAĞ: GALERİ (GÜNCELLENMİŞ VİDEO THUMBNAIL) */}
                 <section className="lg:col-span-2">
                     <div className="bg-white rounded-xl border border-gray-200 shadow-sm min-h-[500px] flex flex-col">
                         <div className="p-4 border-b border-gray-100 flex items-center justify-between">
@@ -388,21 +395,38 @@ export default function Dashboard() {
                                     <p className="text-xs text-gray-400 mt-1">Misafirler QR kodu okutunca burada görünecek.</p>
                                 </div>
                             ) : (
-                                <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-                                    {photos.map((photo) => (
-                                        <div key={photo.id} onClick={() => setSelectedPhoto(photo)} className="group relative aspect-square bg-gray-100 rounded-lg overflow-hidden cursor-pointer">
-                                            {photo.type === 'video' ? (
-                                                <video src={photo.url} className="w-full h-full object-cover" />
-                                            ) : (
-                                                <img src={photo.url} loading="lazy" className="w-full h-full object-cover" />
-                                            )}
-                                            {photo.type === 'video' && <div className="absolute top-1 right-1 bg-black/50 p-1 rounded-full text-white"><Play size={10} fill="currentColor"/></div>}
-                                            <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
-                                                <p className="text-white text-xs font-bold">{photo.guestName}</p>
-                                            </div>
-                                        </div>
-                                    ))}
+                           <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                    {photos.map((photo) => (
+                        <div key={photo.id} onClick={() => setSelectedPhoto(photo)} className="group relative aspect-square bg-gray-100 rounded-lg overflow-hidden cursor-pointer">
+                            
+                            {/* 1. Medya (Video Kapağı veya Resim) */}
+                            {photo.type === 'video' ? (
+                                <video 
+                                    src={photo.url + "#t=0.5"} // Kapak hilesi
+                                    className="w-full h-full object-cover" 
+                                    preload="metadata" // Performans için
+                                />
+                            ) : (
+                                <img src={photo.url} loading="lazy" className="w-full h-full object-cover" />
+                            )}
+                            
+                            {/* 2. YENİ: Ortalanmış Büyük Video İkonu */}
+                            {photo.type === 'video' && (
+                                <div className="absolute inset-0 flex items-center justify-center pointer-events-none z-10">
+                                    <div className="bg-black/30 backdrop-blur-md p-3 rounded-full border border-white/30 shadow-lg group-hover:scale-110 transition-transform duration-300">
+                                        {/* translate-x-0.5: Üçgen ikonlar görsel olarak sola kayık durur, bunu merkeze iter */}
+                                        <Play size={28} fill="currentColor" className="text-white translate-x-0.5" />
+                                    </div>
                                 </div>
+                            )}
+
+                        {/* 3. Hover Durumu (İsim ve Silme butonu için zemin) */}
+                        <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center z-20">
+                            <p className="text-white text-xs font-bold">{photo.guestName}</p>
+                        </div>
+                    </div>
+                        ))}
+                    </div>
                             )}
                         </div>
                     </div>
@@ -513,7 +537,7 @@ export default function Dashboard() {
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                    {/* PLAN 1: FREE (GÜNCELLENDİ) */}
+                    {/* PLAN 1: FREE */}
                     <div className={`bg-white rounded-2xl p-6 border-2 flex flex-col relative transition-all duration-300 hover:shadow-xl ${eventData.tier === 'free' ? 'border-indigo-600 ring-1 ring-indigo-600 shadow-lg' : 'border-gray-100'}`}>
                         <div className="mb-4">
                             <h3 className="text-lg font-bold text-gray-900">Free</h3>
@@ -532,14 +556,10 @@ export default function Dashboard() {
                         </button>
 
                         <div className="space-y-4 text-sm text-gray-600 flex-1">
-                            
-                            {/* --- YENİ EKLENEN KISIM: FREE LİMİTİ --- */}
                             <div className="flex items-start gap-3 text-indigo-700 bg-indigo-50 p-2 rounded-lg -mx-2 mb-2">
                                 <Users size={18} className="shrink-0" /> 
                                 <span className="text-xs font-bold">50 Misafir Sınırlı (Beta)</span>
                             </div>
-                            {/* -------------------------------------- */}
-
                             <div className="flex items-start gap-3"><Check size={18} className="text-green-500 shrink-0" /> <span>QR ile Hızlı Misafir Girişi</span></div>
                             <div className="flex items-start gap-3"><Check size={18} className="text-green-500 shrink-0" /> <span>Ortak Canlı Galeri</span></div>
                             <div className="flex items-start gap-3"><Check size={18} className="text-green-500 shrink-0" /> <span>Toplam <strong className="text-gray-900">500</strong> Fotoğraf/Video Hakkı</span></div>
@@ -557,7 +577,7 @@ export default function Dashboard() {
                         </div>
                     </div>
 
-                 {/* PLAN 2: ESSENTIAL (GÜNCELLENDİ) */}
+                 {/* PLAN 2: ESSENTIAL */}
                     <div className={`bg-white rounded-2xl p-6 border-2 flex flex-col relative transition-all duration-300 hover:shadow-xl ${eventData.tier === 'essential' ? 'border-indigo-600 ring-1 ring-indigo-600 shadow-lg' : 'border-gray-100'}`}>
                          {eventData.tier === 'essential' && <div className="absolute top-0 right-0 bg-indigo-600 text-white text-[10px] font-bold px-2 py-1 rounded-bl-lg rounded-tr-lg">AKTİF</div>}
                         <div className="mb-4">
@@ -569,7 +589,6 @@ export default function Dashboard() {
                             <span className="text-gray-400 text-sm">/ay</span>
                         </div>
                         
-                        {/* BUTON GÜNCELLEMESİ */}
                         <button 
                              disabled={eventData.tier === 'essential'}
                              onClick={() => eventData.tier !== 'essential' && router.push('/support')}
@@ -604,7 +623,7 @@ export default function Dashboard() {
                         </div>
                     </div>
 
-                    {/* PLAN 3: ULTIMATE (GÜNCELLENDİ) */}
+                    {/* PLAN 3: ULTIMATE */}
                     <div className={`bg-white rounded-2xl p-6 border-2 flex flex-col relative transition-all duration-300 hover:shadow-xl scale-105 z-10 ${eventData.tier === 'ultimate' ? 'border-orange-500 ring-1 ring-orange-500 shadow-xl' : 'border-orange-200'}`}>
                         <div className="absolute top-0 inset-x-0 h-1 bg-gradient-to-r from-amber-400 to-orange-500 rounded-t-2xl"></div>
                         <div className="absolute top-4 right-4 text-orange-500 animate-pulse"><Crown size={24} fill="currentColor" /></div>
@@ -618,7 +637,6 @@ export default function Dashboard() {
                             <span className="text-gray-400 text-sm">/yıl</span>
                         </div>
 
-                        {/* BUTON GÜNCELLEMESİ */}
                         <button 
                             disabled={eventData.tier === 'ultimate'}
                             onClick={() => eventData.tier !== 'ultimate' && router.push('/support')}
@@ -637,7 +655,6 @@ export default function Dashboard() {
                             <div className="flex items-start gap-3"><Check size={18} className="text-orange-500 shrink-0" /> <span>Arşiv Kurtarma (Cold Storage)</span></div>
                             <div className="flex items-start gap-3"><Check size={18} className="text-orange-500 shrink-0" /> <span>Özel Telefon Desteği</span></div>
 
-                            {/* YÖNETİCİ İNDİRME */}
                             <div className="flex items-start gap-3 bg-orange-50 p-2 rounded-lg -mx-2">
                                 <ShieldCheck size={18} className="text-orange-600 shrink-0 mt-0.5" /> 
                                 <span className="text-xs leading-tight text-orange-900">
@@ -646,7 +663,6 @@ export default function Dashboard() {
                                 </span>
                             </div>
 
-                            {/* MİSAFİR İNDİRME (İNDİRİMLİ) */}
                             <div className="flex items-start gap-3 bg-green-50 p-2 rounded-lg -mx-2">
                                 <Check size={18} className="text-green-600 shrink-0 mt-0.5" /> 
                                 <span className="text-xs leading-tight">
@@ -658,7 +674,7 @@ export default function Dashboard() {
                     </div>
                 </div>
 
-                {/* QR KOD ALANI (AYNI KALDI) */}
+                {/* QR KOD ALANI */}
                 <div className="bg-white p-8 rounded-xl border border-gray-200 shadow-sm mt-8">
                     <h3 className="font-bold text-gray-800 mb-6 text-lg">QR Kod ve Bağlantı</h3>
                     <div className="flex flex-col md:flex-row items-center gap-8">
@@ -695,7 +711,7 @@ export default function Dashboard() {
                         </div>
                     </div>
                 </div>
-                {/* --- DANGER ZONE (YENİ EKLENECEK) --- */}
+                {/* --- DANGER ZONE --- */}
                 <div className="border border-red-200 rounded-xl overflow-hidden mt-12 bg-white">
                     <div className="bg-red-50 px-6 py-4 border-b border-red-100 flex items-center gap-3">
                         <AlertTriangle className="text-red-600" size={20} />
@@ -727,7 +743,7 @@ export default function Dashboard() {
         )}
       </main>
 
-      {/* --- END EVENT MODAL (YENİ) --- */}
+      {/* --- END EVENT MODAL --- */}
       {showEndEventModal && (
         <div className="fixed inset-0 z-[60] flex items-center justify-center p-4">
             <div className="absolute inset-0 bg-slate-900/60 backdrop-blur-sm" onClick={() => setShowEndEventModal(false)}></div>
@@ -772,7 +788,6 @@ export default function Dashboard() {
                         <h2 className="text-2xl font-bold">Ultimate Pakete Geç</h2>
                         <p className="text-white/90 text-sm mt-2">Bu özel tasarımı kullanmak için Ultimate pakete yükseltin.</p>
                     </div>
-                    {/* Arkaplan Süslemeleri */}
                     <div className="absolute top-0 right-0 -mr-8 -mt-8 w-32 h-32 bg-white/10 rounded-full blur-2xl"></div>
                     <div className="absolute bottom-0 left-0 -ml-8 -mb-8 w-32 h-32 bg-black/10 rounded-full blur-2xl"></div>
                 </div>
@@ -818,7 +833,8 @@ export default function Dashboard() {
             </div>
         </div>
       )}
-{/* --- SUCCESS MODAL (YENİ) --- */}
+      
+      {/* --- SUCCESS MODAL --- */}
       {successMessage && (
         <div className="fixed inset-0 z-[90] flex items-center justify-center p-4">
             <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={() => setSuccessMessage(null)}></div>
@@ -839,7 +855,40 @@ export default function Dashboard() {
             </div>
         </div>
       )}
-      {/* LIGHTBOX */}
+
+      {/* --- DELETE CONFIRMATION MODAL (YENİ) --- */}
+      {photoToDelete && (
+        <div className="fixed inset-0 z-[90] flex items-center justify-center p-4">
+            <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={() => setPhotoToDelete(null)}></div>
+            <div className="relative bg-white w-full max-w-sm rounded-2xl shadow-2xl overflow-hidden animate-in zoom-in-95 duration-300">
+                <div className="p-6 text-center">
+                    <div className="w-16 h-16 bg-red-100 text-red-600 rounded-full flex items-center justify-center mx-auto mb-4">
+                        <Trash2 size={32} />
+                    </div>
+                    <h2 className="text-xl font-bold text-gray-900 mb-2">Emin misin?</h2>
+                    <p className="text-sm text-gray-500 mb-6">
+                        Bu fotoğrafı kalıcı olarak silmek üzeresiniz. Bu işlem geri alınamaz.
+                    </p>
+                    <div className="flex gap-3">
+                        <button 
+                            onClick={() => setPhotoToDelete(null)}
+                            className="flex-1 py-3 font-bold rounded-xl bg-gray-100 text-gray-700 hover:bg-gray-200 transition-colors"
+                        >
+                            Vazgeç
+                        </button>
+                        <button 
+                            onClick={executeDeletePhoto}
+                            className="flex-1 py-3 font-bold rounded-xl bg-red-600 text-white hover:bg-red-700 transition-colors shadow-lg shadow-red-200"
+                        >
+                            Evet, Sil
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+      )}
+
+      {/* LIGHTBOX (GÜNCELLENMİŞ VİDEO OYNATMA) */}
       {selectedPhoto && (
         <div className="fixed inset-0 z-50 bg-black/95 backdrop-blur-md flex items-center justify-center p-4 animate-in fade-in duration-200" onClick={() => setSelectedPhoto(null)}>
             <button className="absolute top-4 right-4 text-white/50 hover:text-white p-2 transition-colors z-50">
@@ -848,7 +897,8 @@ export default function Dashboard() {
             <button 
                 onClick={(e) => {
                     e.stopPropagation();
-                    handleDeletePhoto(selectedPhoto.id);
+                    // Eskiden direkt siliyordu, şimdi modal açıyor
+                    handleDeleteRequest(selectedPhoto.id);
                 }}
                 className="absolute top-4 left-4 flex items-center gap-2 bg-red-500/10 text-red-400 hover:bg-red-600 hover:text-white px-4 py-2 rounded-full transition-all border border-red-500/20 z-50"
             >
@@ -856,7 +906,14 @@ export default function Dashboard() {
             </button>
             <div className="relative max-w-5xl max-h-[85vh] w-full flex items-center justify-center" onClick={(e) => e.stopPropagation()}>
                 {selectedPhoto.type === 'video' ? (
-                    <video src={selectedPhoto.url} className="max-w-full max-h-[85vh] rounded shadow-2xl" controls autoPlay />
+                    <video 
+                        src={selectedPhoto.url} 
+                        className="max-w-full max-h-[85vh] rounded shadow-2xl" 
+                        controls 
+                        autoPlay 
+                        // NOT: Burada t=0.5 yok, çünkü tıklayınca videonun tamamını izlemek isteriz.
+                        // Sadece listede (thumbnail) t=0.5 var.
+                    />
                 ) : (
                     <img src={selectedPhoto.url} className="max-w-full max-h-[85vh] object-contain rounded shadow-2xl" />
                 )}
