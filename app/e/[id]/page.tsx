@@ -3,15 +3,15 @@
 import { useState, useEffect, useRef, use } from "react";
 import { db, storage } from "@/lib/firebase"; 
 import { 
-  collection, addDoc, deleteDoc, doc, getDoc, updateDoc, setDoc,
+  collection, addDoc, deleteDoc, doc, getDoc, updateDoc,
   arrayUnion, arrayRemove, increment, serverTimestamp, 
   query, where, orderBy, onSnapshot 
 } from "firebase/firestore";
 import { ref, uploadBytes, getDownloadURL, uploadBytesResumable } from "firebase/storage";
 import { 
   Loader2, Camera, Image as ImageIcon, Lock, Globe, 
-  Trash2, User, Heart, X, AlertCircle, MessageSquare, 
-  Play, Sparkles
+  Trash2, User, X, AlertCircle, MessageSquare, 
+  Play
 } from "lucide-react";
 
 import { THEMES } from "@/lib/themes";
@@ -21,9 +21,11 @@ import { compressImage } from "@/lib/compression";
 import { getThumbnailUrl } from "@/lib/utils"; 
 import ThemeWrapper from "@/components/themes/ThemeWrapper";
 import LikeButton from "@/components/LikeButton";
+
 // --- YENİ BİLEŞENLER ---
 import AudioPlayer from "@/components/guest/AudioPlayer";
 import GuestbookInput from "@/components/guest/GuestbookInput";
+import GuestLogin from "@/components/guest/GuestLogin"; // <--- YENİ EKLENDİ
 
 // =================================================================================================
 // 1. TİP TANIMLAMALARI VE YARDIMCI FONKSİYONLAR
@@ -68,9 +70,6 @@ const getVideoDuration = (file: File): Promise<number> => {
   });
 };
 
-
-
-
 // =================================================================================================
 // 3. ANA SAYFA MANTIĞI
 // =================================================================================================
@@ -83,17 +82,15 @@ export default function EventPage({ params }: { params: Promise<{ id: string }> 
   const [isEventLoading, setIsEventLoading] = useState(true);
   const [guestName, setGuestName] = useState<string>("");
   const [deviceId, setDeviceId] = useState<string>(""); 
-  const [inputValue, setInputValue] = useState<string>("");
-  const [kvkkAccepted, setKvkkAccepted] = useState(false);
-  const [showKvkkModal, setShowKvkkModal] = useState(false);
+  
+  // SİLİNEN STATE'LER: inputValue, kvkkAccepted, showKvkkModal (Artık GuestLogin'de)
+
   const [isLoaded, setIsLoaded] = useState(false);
   const [activeTab, setActiveTab] = useState<"feed" | "mine" | "guestbook" | "curator">("feed");
   const [feedMedia, setFeedMedia] = useState<MediaItem[]>([]);
   const [myMedia, setMyMedia] = useState<MediaItem[]>([]);
   
-  // YENİ: Toplam Medya Sayısı (Kota İçin)
   const [totalMediaCount, setTotalMediaCount] = useState(0);
-
   const [messages, setMessages] = useState<MessageItem[]>([]);
   
   // Yükleme ve UI State'leri
@@ -107,7 +104,6 @@ export default function EventPage({ params }: { params: Promise<{ id: string }> 
   const [mediaToDelete, setMediaToDelete] = useState<MediaItem | null>(null); 
   const fileInputRef = useRef<HTMLInputElement>(null);
   
-  // Like Spam Önleyici State
   const [processingLikes, setProcessingLikes] = useState<Set<string>>(new Set());
 
   // Tema Hesaplamaları
@@ -142,30 +138,19 @@ export default function EventPage({ params }: { params: Promise<{ id: string }> 
 
   useEffect(() => {
     if (!deviceId) return;
-    
-    // 1. Feed: Sadece Herkese Açık (Public)
     const qFeed = query(collection(db, "media"), where("eventId", "==", eventId), where("isPublic", "==", true), orderBy("createdAt", "desc"));
-    
-    // 2. Mine: Sadece Benimkiler (Public + Private)
     const qMine = query(collection(db, "media"), where("eventId", "==", eventId), where("deviceId", "==", deviceId), orderBy("createdAt", "desc"));
-    
-    // 3. Mesajlar
     const qMessages = query(collection(db, "messages"), where("eventId", "==", eventId), orderBy("createdAt", "desc"));
-
-    // 4. YENİ: Toplam Medya Sayısı (Kota İçin - Filtresiz)
     const qTotal = query(collection(db, "media"), where("eventId", "==", eventId));
 
     const unsubFeed = onSnapshot(qFeed, (snap) => setFeedMedia(snap.docs.map(doc => ({ id: doc.id, ...doc.data() } as MediaItem))));
     const unsubMine = onSnapshot(qMine, (snap) => setMyMedia(snap.docs.map(doc => ({ id: doc.id, ...doc.data() } as MediaItem))));
     const unsubMessages = onSnapshot(qMessages, (snap) => setMessages(snap.docs.map(doc => ({ id: doc.id, ...doc.data() } as MessageItem))));
-    
-    // Kota için toplam sayıyı alıyoruz
     const unsubTotal = onSnapshot(qTotal, (snap) => setTotalMediaCount(snap.size));
 
     return () => { unsubFeed(); unsubMine(); unsubMessages(); unsubTotal(); };
   }, [eventId, deviceId]);
 
-  // Lightbox Senkronizasyonu
   useEffect(() => {
     if (selectedMedia) {
         const updatedItem = feedMedia.find(m => m.id === selectedMedia.id) || myMedia.find(m => m.id === selectedMedia.id);
@@ -176,25 +161,8 @@ export default function EventPage({ params }: { params: Promise<{ id: string }> 
   }, [feedMedia, myMedia]);
 
   // --- ACTIONS ---
- const handleLogin = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!inputValue.trim() || !kvkkAccepted) return;
-    
-    localStorage.setItem("guestName", inputValue);
-    setGuestName(inputValue);
-
-    try {
-        await setDoc(doc(db, "guests", deviceId), {
-            eventId: eventId,
-            guestName: inputValue,
-            deviceId: deviceId,
-            lastLoginAt: serverTimestamp(),
-            status: "active"
-        }, { merge: true });
-    } catch (error) {
-        console.error("Misafir kaydedilemedi:", error);
-    }
-  };
+  
+  // SİLİNDİ: handleLogin fonksiyonu (Artık GuestLogin içinde)
 
   const handleDeleteRequest = (item: MediaItem) => setMediaToDelete(item);
   const confirmDeleteMessage = (msgId: string) => setMessageToDelete(msgId);
@@ -243,38 +211,22 @@ export default function EventPage({ params }: { params: Promise<{ id: string }> 
     }
   };
 
-  // --- REFACTORED: SEND MESSAGE HANDLER ---
-  // Bu fonksiyon artık UI state'lerine (recordingTime, blob vs.) bağımlı değil.
-  // Parametreleri dışarıdan (GuestbookInput bileşeninden) alır.
   const handleSendMessage = async (text: string, audioBlob: Blob | null, duration: number) => {
     try {
         let downloadURL = null;
-        
         if (audioBlob) {
-            // Ses dosyasını yükle
             const extension = audioBlob.type.includes('mp4') ? 'm4a' : 'webm';
             const storageRef = ref(storage, `voice_notes/${eventId}/${Date.now()}.${extension}`);
-            
-            // Upload
             const snapshot = await uploadBytes(storageRef, audioBlob);
             downloadURL = await getDownloadURL(snapshot.ref);
         }
-
-        // Firestore'a kaydet
         await addDoc(collection(db, "messages"), {
-            eventId, 
-            guestName, 
-            deviceId, 
-            text: text.trim(), 
-            audioUrl: downloadURL,
-            audioDuration: duration, 
-            type: downloadURL ? "audio" : "text", 
-            createdAt: serverTimestamp()
+            eventId, guestName, deviceId, text: text.trim(), audioUrl: downloadURL,
+            audioDuration: duration, type: downloadURL ? "audio" : "text", createdAt: serverTimestamp()
         });
-
     } catch (error) { 
         setErrorMessage("Mesaj gönderilemedi."); 
-        throw error; // Hatayı bileşene fırlat
+        throw error; 
     } 
   };
 
@@ -287,8 +239,6 @@ export default function EventPage({ params }: { params: Promise<{ id: string }> 
     if (!e.target.files || e.target.files.length === 0) return;
     const files = Array.from(e.target.files);
     
-    // --- 1. LİMİT KONTROLÜ (ADET) ---
-    // YENİ: Toplam sayıyı totalMediaCount üzerinden kontrol ediyoruz
     if (eventData?.tier === 'free' && (totalMediaCount + files.length) > 500) {
         setErrorMessage("Ücretsiz plan limiti (500 adet) doldu!");
         if (fileInputRef.current) fileInputRef.current.value = "";
@@ -296,19 +246,15 @@ export default function EventPage({ params }: { params: Promise<{ id: string }> 
     }
 
     const maxVideoSize = eventData?.tier === 'free' ? 100 * 1024 * 1024 : 500 * 1024 * 1024;
-    
     setIsUploading(true);
     
     for (let i = 0; i < files.length; i++) {
         let file = files[i]; 
-
-        // 1. VİDEO KONTROLÜ
         if (file.type.startsWith('video/')) {
             if (file.size > maxVideoSize) { 
                 setErrorMessage(`${file.name} çok büyük! (Max: ${eventData?.tier === 'free' ? '100MB' : '500MB'})`); 
                 continue; 
             }
-
             if (eventData?.tier === 'free') {
                 try {
                     const duration = await getVideoDuration(file);
@@ -316,13 +262,9 @@ export default function EventPage({ params }: { params: Promise<{ id: string }> 
                         setErrorMessage(`Video çok uzun: ${file.name} (Max: 30 sn)`);
                         continue; 
                     }
-                } catch (err) {
-                    console.error("Video süresi okunamadı, risk alıp yükleniyor...", err);
-                }
+                } catch (err) { console.error("Video kontrol hatası:", err); }
             }
-        } 
-        // 2. RESİM SIKIŞTIRMA
-        else if (file.type.startsWith('image/')) {
+        } else if (file.type.startsWith('image/')) {
             setCurrentFileName(`Sıkıştırılıyor: ${file.name}...`);
             file = await compressImage(file); 
         }
@@ -333,7 +275,6 @@ export default function EventPage({ params }: { params: Promise<{ id: string }> 
         try {
             const storageRef = ref(storage, `uploads/${eventId}/${deviceId}/${Date.now()}-${file.name}`);
             const uploadTask = uploadBytesResumable(storageRef, file);
-            
             await new Promise<void>((resolve, reject) => {
                 uploadTask.on('state_changed', 
                     (snapshot) => setUploadProgress(Math.round((snapshot.bytesTransferred / snapshot.totalBytes) * 100)), 
@@ -357,68 +298,26 @@ export default function EventPage({ params }: { params: Promise<{ id: string }> 
   if (!isLoaded || isEventLoading) return <div className="h-screen flex items-center justify-center bg-gray-50"><Loader2 className="animate-spin text-indigo-600" size={32} /></div>;
 
   const isEventEnded = eventData?.status === 'ended' || (eventData?.expiresAt && new Date() > new Date(eventData.expiresAt.seconds * 1000));
-
   const displayList = activeTab === "feed" ? feedMedia : myMedia; 
 
   return (
     <ThemeWrapper themeId={eventData?.theme}>
       <div className={`min-h-screen pb-40 ${activeTheme.fonts.body}`} style={{ color: dynamicTextColor }}>
         
-        {/* GİRİŞ EKRANI */}
+        {/* GİRİŞ EKRANI - REFACTORED: GuestLogin Component Kullanımı */}
         {!guestName ? (
-            <main className="flex min-h-screen items-center justify-center px-6">
-                <div className={`w-full max-w-sm p-8 rounded-[2rem] shadow-2xl border backdrop-blur-xl animate-in zoom-in-95 duration-500 ${cardClass}`}>
-                    <div className="w-24 h-24 rounded-full flex items-center justify-center mx-auto mb-8 shadow-xl transform transition-transform hover:scale-105 border-4 border-opacity-20" style={{ backgroundColor: isDarkMode ? 'rgba(255,255,255,0.05)' : primaryColor + '10', borderColor: primaryColor }}>
-                        <Camera size={40} style={{ color: primaryColor }} />
-                    </div>
-                    <div className="text-center mb-10">
-                        <h2 className="text-xs font-black tracking-[0.3em] uppercase mb-3 opacity-50" style={{ color: isDarkMode ? 'white' : primaryColor }}>{eventData?.eventType?.toUpperCase()}</h2>
-                        <h1 className={`text-4xl font-bold ${activeTheme.fonts.heading} mb-3 leading-tight`}>{eventData?.eventName}</h1>
-                        <p className="text-sm opacity-60 font-medium">Hoş geldin! Anılarını paylaşmaya başla.</p>
-                    </div>
-                 <form onSubmit={handleLogin} className="space-y-6">
-                        <div className="relative group">
-                            <User className={`absolute left-5 top-1/2 -translate-y-1/2 transition-opacity group-focus-within:opacity-100 ${isDarkMode ? 'text-white/50' : 'text-gray-400'}`} size={20} />
-                            
-                            <input 
-                                type="text" 
-                                placeholder="Adınız Soyadınız" 
-                                className={`w-full pl-14 pr-6 py-4 rounded-2xl border-2 outline-none transition-all duration-300 font-medium ${inputClass}`}
-                                style={{ 
-                                    '--tw-ring-color': primaryColor, 
-                                    borderColor: isDarkMode ? 'rgba(255,255,255,0.1)' : '#E2E8F0' 
-                                } as any}
-                                value={inputValue} 
-                                onChange={(e) => setInputValue(e.target.value)} 
-                            />
-                        </div>
-
-                        <div className="flex items-start gap-3 px-2">
-                            <div className="relative flex items-center">
-                                <input 
-                                    id="kvkk" type="checkbox" 
-                                    checked={kvkkAccepted} onChange={(e) => setKvkkAccepted(e.target.checked)} 
-                                    className="peer h-5 w-5 cursor-pointer appearance-none rounded-md border-2 border-gray-300 checked:border-transparent checked:bg-current transition-all"
-                                    style={{ color: primaryColor }}
-                                />
-                                <Sparkles className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 opacity-0 peer-checked:opacity-100 text-white" size={12} />
-                            </div>
-                            <label htmlFor="kvkk" className={`text-xs cursor-pointer select-none leading-relaxed ${isDarkMode ? 'text-white/70' : 'text-gray-500'}`}>
-                                <button type="button" onClick={() => setShowKvkkModal(true)} className="font-bold hover:underline" style={{ color: isDarkMode ? 'white' : primaryColor }}>KVKK Metni</button>'ni okudum, kabul ediyorum.
-                            </label>
-                        </div>
-
-                        <button 
-                            type="submit" 
-                            disabled={!inputValue.trim() || !kvkkAccepted} 
-                            className="w-full py-4 text-white font-bold text-lg rounded-2xl disabled:opacity-50 disabled:cursor-not-allowed transition-all shadow-xl hover:shadow-2xl hover:-translate-y-1 active:translate-y-0 active:scale-95 flex items-center justify-center gap-2"
-                            style={{ backgroundColor: primaryColor }}
-                        >
-                            Giriş Yap
-                        </button>
-                    </form>
-                </div>
-            </main>
+            <GuestLogin 
+                eventId={eventId}
+                eventName={eventData?.eventName}
+                eventType={eventData?.eventType}
+                deviceId={deviceId}
+                primaryColor={primaryColor}
+                isDarkMode={isDarkMode}
+                cardClass={cardClass}
+                inputClass={inputClass}
+                fontHeading={activeTheme.fonts.heading}
+                onLogin={(name) => setGuestName(name)} // Sadece ismi al ve state'i güncelle
+            />
         ) : (
             <>
             {/* HEADER */}
@@ -454,7 +353,7 @@ export default function EventPage({ params }: { params: Promise<{ id: string }> 
                 {/* 1. GALERİ VE BENİMKİLER (GRID) */}
                 {(activeTab === 'feed' || activeTab === 'mine') && (
                     <>
-                        {/* KOTA BARI (Sadece Free ve Feed için) - ARTIK TOTAL SAYI İLE */}
+                        {/* KOTA BARI */}
                         {eventData?.tier === 'free' && activeTab === 'feed' && (
                             <div className="mb-6 bg-white/50 backdrop-blur-sm border border-gray-200 p-4 rounded-2xl shadow-sm">
                                 <div className="flex justify-between items-end mb-2">
@@ -473,21 +372,16 @@ export default function EventPage({ params }: { params: Promise<{ id: string }> 
                                         <span className="text-xs font-medium opacity-50"> / 500</span>
                                     </div>
                                 </div>
-                                
                                 <div className="h-3 w-full bg-gray-200 rounded-full overflow-hidden relative">
                                     <motion.div 
                                         initial={{ width: 0 }}
-                                        animate={{ 
-                                            width: `${Math.min((totalMediaCount / 500) * 100, 100)}%`,
-                                            backgroundColor: totalMediaCount > 333 ? "#ef4444" : totalMediaCount > 166 ? "#eab308" : "#22c55e"
-                                        }}
+                                        animate={{ width: `${Math.min((totalMediaCount / 500) * 100, 100)}%`, backgroundColor: totalMediaCount > 333 ? "#ef4444" : totalMediaCount > 166 ? "#eab308" : "#22c55e" }}
                                         transition={{ duration: 1, ease: "easeOut" }}
                                         className="h-full rounded-full relative"
                                     >
                                         <div className="absolute top-0 left-0 bottom-0 w-full bg-gradient-to-r from-transparent via-white/30 to-transparent -translate-x-full animate-[shimmer_2s_infinite]"></div>
                                     </motion.div>
                                 </div>
-                                
                                 {totalMediaCount >= 450 && totalMediaCount < 500 && (
                                     <p className="text-[10px] text-orange-600 font-bold mt-2 flex items-center gap-1"><AlertCircle size={10} /> Dikkat! Kota dolmak üzere.</p>
                                 )}
@@ -497,6 +391,7 @@ export default function EventPage({ params }: { params: Promise<{ id: string }> 
                             </div>
                         )}
 
+                        {/* FOTOĞRAF IZGARASI */}
                         <motion.div className="columns-2 gap-3 space-y-3 pb-24">
                             <AnimatePresence mode="popLayout">
                             {displayList.length === 0 ? (
@@ -550,7 +445,7 @@ export default function EventPage({ params }: { params: Promise<{ id: string }> 
                     <InstaCurator mediaList={feedMedia} primaryColor={primaryColor} isDarkMode={isDarkMode} />
                 )}
 
-                {/* 3. DEFTER - REFACTORED (AudioPlayer kullanımı) */}
+                {/* 3. DEFTER */}
                 {activeTab === 'guestbook' && (
                     <div className="max-w-md mx-auto space-y-4 pb-24">
                         {messages.length === 0 ? (
@@ -562,7 +457,6 @@ export default function EventPage({ params }: { params: Promise<{ id: string }> 
                             messages.map((msg) => (
                                 <motion.div key={msg.id} className={`p-6 rounded-3xl border relative group transition-all hover:shadow-md ${cardClass}`} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}>
                                     {msg.text && <p className="text-base leading-relaxed mb-4 whitespace-pre-wrap font-medium opacity-90">{msg.text}</p>}
-                                    {/* Audio Player Component Kullanımı */}
                                     {msg.type === 'audio' && msg.audioUrl && (
                                         <AudioPlayer 
                                             url={msg.audioUrl} 
@@ -608,7 +502,7 @@ export default function EventPage({ params }: { params: Promise<{ id: string }> 
                 </div>
             )}
 
-            {/* ALT BAR (MESSAGE & AUDIO) - REFACTORED: GuestbookInput Component Kullanımı */}
+            {/* ALT BAR (MESSAGE & AUDIO) */}
             {activeTab === 'guestbook' && (
                 <GuestbookInput
                     primaryColor={primaryColor}
@@ -624,16 +518,8 @@ export default function EventPage({ params }: { params: Promise<{ id: string }> 
             </>
         )}
 
-        {/* MODALLAR */}
-        {showKvkkModal && (
-            <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md p-4">
-                <div className={`rounded-3xl p-8 max-w-md w-full shadow-2xl border ${isDarkMode ? 'bg-gray-900 border-white/10 text-white' : 'bg-white border-white text-gray-900'}`}>
-                    <h3 className="text-2xl font-bold mb-6">Aydınlatma Metni</h3>
-                    <p className="text-sm opacity-80 mb-8">Verileriniz etkinlik süresince saklanacaktır.</p>
-                    <button onClick={() => setShowKvkkModal(false)} className="w-full py-4 font-bold rounded-2xl" style={{ backgroundColor: primaryColor, color: '#fff' }}>Okudum</button>
-                </div>
-            </div>
-        )}
+        {/* MODALLAR (KVKK artık GuestLogin içinde) */}
+        {/* showKvkkModal KODLARI SİLİNDİ */}
 
         {isUploading && (
             <div className="fixed inset-0 z-[60] bg-black/90 backdrop-blur-xl flex flex-col items-center justify-center p-6 text-white">
@@ -644,7 +530,6 @@ export default function EventPage({ params }: { params: Promise<{ id: string }> 
             </div>
         )}
 
-        {/* ERROR MODAL */}
         {errorMessage && (
             <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/80 backdrop-blur-md p-4">
                 <div className={`rounded-3xl p-8 max-w-sm w-full text-center shadow-2xl border ${isDarkMode ? 'bg-gray-900 border-white/10 text-white' : 'bg-white border-white text-gray-900'}`}>
@@ -669,7 +554,7 @@ export default function EventPage({ params }: { params: Promise<{ id: string }> 
             <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/80 backdrop-blur-md p-4">
                 <div className={`rounded-3xl p-8 max-w-sm w-full text-center shadow-2xl border ${isDarkMode ? 'bg-gray-900 border-white/10 text-white' : 'bg-white border-white text-gray-900'}`}>
                     <h3 className="text-xl font-bold mb-2">Anıyı Sil?</h3>
-                    <div className="flex gap-3 mt-6"><button onClick={() => setMediaToDelete(null)} className="flex-1 py-3 font-bold rounded-2xl bg-gray-500/10">Vazgeç</button><button onClick={executeDeleteMedia} className="flex-1 py-3 bg-red-600 text-white font-bold rounded-2xl">Sil</button></div>
+                    <div className="flex gap-3 mt-6"><button onClick={() => setMediaToDelete(null)} className="flex-1 py-3 font-bold rounded-2xl bg-gray-500/10">Vazgeç</button><button onClick={executeDeleteMessage} className="flex-1 py-3 bg-red-600 text-white font-bold rounded-2xl">Sil</button></div>
                 </div>
             </div>
         )}
