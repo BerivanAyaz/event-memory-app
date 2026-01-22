@@ -9,9 +9,9 @@ import {
 } from "firebase/firestore";
 import { ref, uploadBytes, getDownloadURL, uploadBytesResumable } from "firebase/storage";
 import { 
-  Loader2, Camera, Image as ImageIcon, Video, Lock, Globe, 
+  Loader2, Camera, Image as ImageIcon, Lock, Globe, 
   Trash2, User, Heart, X, AlertCircle, MessageSquare, 
-  Send, Mic, Square, Play, Pause, Sparkles, CalendarX
+  Play, Sparkles
 } from "lucide-react";
 
 import { THEMES } from "@/lib/themes";
@@ -19,6 +19,10 @@ import { motion, AnimatePresence } from "framer-motion";
 import InstaCurator from "@/components/InstaCurator"; 
 import { compressImage } from "@/lib/compression";
 import { getThumbnailUrl } from "@/lib/utils"; 
+
+// --- YENİ BİLEŞENLER ---
+import AudioPlayer from "@/components/guest/AudioPlayer";
+import GuestbookInput from "@/components/guest/GuestbookInput";
 
 // =================================================================================================
 // 1. TİP TANIMLAMALARI VE YARDIMCI FONKSİYONLAR
@@ -46,12 +50,6 @@ interface MessageItem {
   deviceId: string;
   type: "text" | "audio";
 }
-
-const formatTime = (seconds: number) => {
-  const mins = Math.floor(seconds / 60);
-  const secs = seconds % 60;
-  return `${mins}:${secs.toString().padStart(2, '0')}`;
-};
 
 // Video süresi kontrolü
 const getVideoDuration = (file: File): Promise<number> => {
@@ -211,30 +209,7 @@ const ThemeLayout = ({ themeId, children }: { themeId: string, children: React.R
     );
 }
 
-// --- UI BİLEŞENLERİ ---
-const AudioPlayer = ({ url, duration, primaryColor, isDarkMode }: { url: string, duration?: number, primaryColor: string, isDarkMode: boolean }) => {
-    const [playing, setPlaying] = useState(false);
-    const audioRef = useRef<HTMLAudioElement>(null);
-    const togglePlay = () => {
-        if (!audioRef.current) return;
-        if (playing) { audioRef.current.pause(); } else { audioRef.current.play(); }
-        setPlaying(!playing);
-    };
-    return (
-        <div className={`flex items-center gap-3 rounded-xl p-3 pr-4 border w-fit mt-2 transition-all ${isDarkMode ? 'bg-white/10 border-white/10 hover:bg-white/15' : 'bg-gray-50 border-gray-200 hover:bg-gray-100'}`}>
-            <button type="button" onClick={(e) => { e.stopPropagation(); togglePlay(); }} style={{ backgroundColor: primaryColor }} className="w-10 h-10 flex items-center justify-center rounded-full text-white hover:opacity-90 transition shadow-lg active:scale-95">
-                {playing ? <Pause size={18} /> : <Play size={18} className="ml-1" />}
-            </button>
-            <div className="flex flex-col justify-center">
-                <div className={`w-32 h-1.5 rounded-full overflow-hidden ${isDarkMode ? 'bg-white/20' : 'bg-gray-300'}`}>
-                    <div className={`h-full ${playing ? 'animate-pulse' : ''} w-full transition-all duration-300`} style={{ backgroundColor: primaryColor }}></div>
-                </div>
-                <span className={`text-[10px] mt-1.5 font-mono font-medium opacity-60 tracking-wide`}>{duration ? formatTime(duration) : 'Ses Kaydı'}</span>
-            </div>
-<audio ref={audioRef} src={url} onEnded={() => setPlaying(false)} className="hidden" preload="auto" playsInline />
-        </div>
-    );
-};
+// --- UI BİLEŞENLERİ (LIKE BUTTON) ---
   
 const LikeButton = ({ item, deviceId, handleLike, isOverlay = false, isDarkMode }: any) => {
     // 1. Sunucudan gelen gerçek veriler
@@ -304,18 +279,12 @@ export default function EventPage({ params }: { params: Promise<{ id: string }> 
   const [feedMedia, setFeedMedia] = useState<MediaItem[]>([]);
   const [myMedia, setMyMedia] = useState<MediaItem[]>([]);
   
-  // YENİ: Toplam Medya Sayısı (Gizliler dahil)
+  // YENİ: Toplam Medya Sayısı (Kota İçin)
   const [totalMediaCount, setTotalMediaCount] = useState(0);
 
   const [messages, setMessages] = useState<MessageItem[]>([]);
-  const [newMessage, setNewMessage] = useState("");
-  const [isSendingMessage, setIsSendingMessage] = useState(false);
-  const [isRecording, setIsRecording] = useState(false);
-  const [recordingTime, setRecordingTime] = useState(0);
-  const [audioBlob, setAudioBlob] = useState<Blob | null>(null);
-  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
-  const mimeTypeRef = useRef<string>("");  
-  const timerRef = useRef<NodeJS.Timeout | null>(null);
+  
+  // Yükleme ve UI State'leri
   const [isUploadPublic, setIsUploadPublic] = useState(true);
   const [selectedMedia, setSelectedMedia] = useState<MediaItem | null>(null);
   const [isUploading, setIsUploading] = useState(false);
@@ -329,7 +298,7 @@ export default function EventPage({ params }: { params: Promise<{ id: string }> 
   // Like Spam Önleyici State
   const [processingLikes, setProcessingLikes] = useState<Set<string>>(new Set());
 
-  // Tema
+  // Tema Hesaplamaları
   const activeTheme = eventData ? (THEMES.find(t => t.id === eventData.theme) || THEMES[0]) : THEMES[0];
   const [bgColor, primaryColor, textColor] = activeTheme.colors;
   const isDarkMode = ['#1A0B2E', '#050505', '#4A0404', '#660000', '#0D1117'].includes(bgColor);
@@ -462,81 +431,39 @@ export default function EventPage({ params }: { params: Promise<{ id: string }> 
     }
   };
 
-const startRecording = async () => {
-    if (isEventEnded) {
-        setErrorMessage("Etkinlik sonlandırıldığı için ses kaydı yapılamaz.");
-        return;
-    }
+  // --- REFACTORED: SEND MESSAGE HANDLER ---
+  // Bu fonksiyon artık UI state'lerine (recordingTime, blob vs.) bağımlı değil.
+  // Parametreleri dışarıdan (GuestbookInput bileşeninden) alır.
+  const handleSendMessage = async (text: string, audioBlob: Blob | null, duration: number) => {
     try {
-        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        let downloadURL = null;
         
-        // 1. Cihazın desteklediği formatı bul (iOS için MP4, diğerleri için WebM)
-        let mimeType = 'audio/webm'; // Varsayılan
-        if (MediaRecorder.isTypeSupported('audio/mp4')) {
-            mimeType = 'audio/mp4'; // iOS bu formatı sever
-        } else if (MediaRecorder.isTypeSupported('audio/webm;codecs=opus')) {
-            mimeType = 'audio/webm;codecs=opus';
+        if (audioBlob) {
+            // Ses dosyasını yükle
+            const extension = audioBlob.type.includes('mp4') ? 'm4a' : 'webm';
+            const storageRef = ref(storage, `voice_notes/${eventId}/${Date.now()}.${extension}`);
+            
+            // Upload
+            const snapshot = await uploadBytes(storageRef, audioBlob);
+            downloadURL = await getDownloadURL(snapshot.ref);
         }
-        
-        // Formatı ref'e kaydet
-        mimeTypeRef.current = mimeType;
 
-        const mediaRecorder = new MediaRecorder(stream, { mimeType });
-        mediaRecorderRef.current = mediaRecorder;
-        const chunks: BlobPart[] = [];
-        
-        mediaRecorder.ondataavailable = (e) => {
-            if (e.data.size > 0) chunks.push(e.data);
-        };
-        
-        mediaRecorder.onstop = () => { 
-            // 2. Blob oluştururken DOĞRU mimeType'ı kullan
-            const blob = new Blob(chunks, { type: mimeTypeRef.current });
-            setAudioBlob(blob); 
-            stream.getTracks().forEach(track => track.stop()); 
-        };
-        
-        mediaRecorder.start();
-        setIsRecording(true);
-        setRecordingTime(0);
-        timerRef.current = setInterval(() => setRecordingTime(prev => prev + 1), 1000);
-    } catch (err) { alert("Mikrofona erişilemedi. Lütfen izin verin."); }
-  };
+        // Firestore'a kaydet
+        await addDoc(collection(db, "messages"), {
+            eventId, 
+            guestName, 
+            deviceId, 
+            text: text.trim(), 
+            audioUrl: downloadURL,
+            audioDuration: duration, 
+            type: downloadURL ? "audio" : "text", 
+            createdAt: serverTimestamp()
+        });
 
-  const stopRecording = () => {
-      if (mediaRecorderRef.current && isRecording) {
-          mediaRecorderRef.current.stop();
-          setIsRecording(false);
-          if (timerRef.current) clearInterval(timerRef.current);
-      }
-  };
-
-  const cancelRecording = () => { stopRecording(); setAudioBlob(null); setRecordingTime(0); };
-
-const handleSendMessage = async (e: React.FormEvent) => {
-      e.preventDefault();
-      if (isEventEnded) {
-          setErrorMessage("Etkinlik sonlandırıldığı için deftere yazılamaz.");
-          return;
-      }
-      if (!newMessage.trim() && !audioBlob) return;
-      setIsSendingMessage(true);
-      try {
-          let downloadURL = null;
-          if (audioBlob) {
-              // 3. Uzantıyı belirle (mp4 ise m4a yap, webm ise webm kalsın)
-              const extension = mimeTypeRef.current.includes('mp4') ? 'm4a' : 'webm';
-              const storageRef = ref(storage, `voice_notes/${eventId}/${Date.now()}.${extension}`);
-              
-              const snapshot = await uploadBytes(storageRef, audioBlob);
-              downloadURL = await getDownloadURL(snapshot.ref);
-          }
-          await addDoc(collection(db, "messages"), {
-              eventId, guestName, deviceId, text: newMessage.trim(), audioUrl: downloadURL,
-              audioDuration: recordingTime, type: downloadURL ? "audio" : "text", createdAt: serverTimestamp()
-          });
-          setNewMessage(""); setAudioBlob(null); setRecordingTime(0);
-      } catch (error) { alert("Mesaj gönderilemedi."); } finally { setIsSendingMessage(false); }
+    } catch (error) { 
+        setErrorMessage("Mesaj gönderilemedi."); 
+        throw error; // Hatayı bileşene fırlat
+    } 
   };
 
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -788,9 +715,9 @@ const handleSendMessage = async (e: React.FormEvent) => {
                                 )}    
                                 {item.type === 'video' && (
                                     <div className="absolute inset-0 flex items-center justify-center pointer-events-none z-10">
-                                        <div className="bg-black/30 backdrop-blur-sm p-3 rounded-full border border-white/30 shadow-lg group-hover:scale-110 transition-transform duration-300">
-                                            <Play size={24} className="text-white fill-white" />
-                                        </div>
+                                            <div className="bg-black/30 backdrop-blur-sm p-3 rounded-full border border-white/30 shadow-lg group-hover:scale-110 transition-transform duration-300">
+                                                <Play size={24} className="text-white fill-white" />
+                                            </div>
                                     </div>
                                 )}
                                     <div className="absolute top-2 right-2 z-20" onClick={(e) => e.stopPropagation()}>
@@ -811,7 +738,7 @@ const handleSendMessage = async (e: React.FormEvent) => {
                     <InstaCurator mediaList={feedMedia} primaryColor={primaryColor} isDarkMode={isDarkMode} />
                 )}
 
-                {/* 3. DEFTER */}
+                {/* 3. DEFTER - REFACTORED (AudioPlayer kullanımı) */}
                 {activeTab === 'guestbook' && (
                     <div className="max-w-md mx-auto space-y-4 pb-24">
                         {messages.length === 0 ? (
@@ -823,7 +750,15 @@ const handleSendMessage = async (e: React.FormEvent) => {
                             messages.map((msg) => (
                                 <motion.div key={msg.id} className={`p-6 rounded-3xl border relative group transition-all hover:shadow-md ${cardClass}`} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}>
                                     {msg.text && <p className="text-base leading-relaxed mb-4 whitespace-pre-wrap font-medium opacity-90">{msg.text}</p>}
-                                    {msg.type === 'audio' && msg.audioUrl && <AudioPlayer url={msg.audioUrl} duration={msg.audioDuration} primaryColor={primaryColor} isDarkMode={isDarkMode} />}
+                                    {/* Audio Player Component Kullanımı */}
+                                    {msg.type === 'audio' && msg.audioUrl && (
+                                        <AudioPlayer 
+                                            url={msg.audioUrl} 
+                                            duration={msg.audioDuration} 
+                                            primaryColor={primaryColor} 
+                                            isDarkMode={isDarkMode} 
+                                        />
+                                    )}
                                     <div className="flex items-center justify-between mt-4 pt-4 border-t border-current border-opacity-10">
                                         <div className="flex items-center gap-2.5">
                                             <div className="w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold text-white shadow-md" style={{ backgroundColor: primaryColor }}>{msg.guestName.charAt(0)}</div>
@@ -861,20 +796,18 @@ const handleSendMessage = async (e: React.FormEvent) => {
                 </div>
             )}
 
-            {/* ALT BAR (MESSAGE) */}
+            {/* ALT BAR (MESSAGE & AUDIO) - REFACTORED: GuestbookInput Component Kullanımı */}
             {activeTab === 'guestbook' && (
-                <div className={`fixed bottom-0 left-0 right-0 border-t p-4 pb-8 z-40 backdrop-blur-xl shadow-xl ${isDarkMode ? 'bg-black/70 border-white/10' : 'bg-white/80 border-white/50'}`}>
-                    <div className="max-w-md mx-auto flex gap-3 items-center">
-                        {isRecording ? (
-                            <div className="flex-1 bg-red-500/10 border border-red-500/20 rounded-2xl px-5 py-4 flex items-center justify-between"><div className="flex items-center gap-3 text-red-500 font-mono font-bold text-lg"><div className="w-3 h-3 bg-red-500 rounded-full animate-pulse"></div>{formatTime(recordingTime)}</div><button onClick={cancelRecording} className="text-red-400 font-bold px-3">İptal</button></div>
-                        ) : audioBlob ? (
-                            <div className={`flex-1 border rounded-2xl px-5 py-4 flex items-center justify-between ${isDarkMode ? 'bg-white/10 border-white/20' : 'bg-indigo-50 border-indigo-100'}`}><div className="flex items-center gap-3 font-bold text-sm" style={{ color: primaryColor }}><Mic size={20} /> Ses Kaydı Hazır</div><button onClick={() => setAudioBlob(null)}><X size={18} /></button></div>
-                        ) : (
-                            <input type="text" value={newMessage} onChange={(e) => setNewMessage(e.target.value)} placeholder="Bir not bırak..." className={`flex-1 border rounded-2xl px-5 py-4 outline-none focus:ring-2 transition-all font-medium ${inputClass}`} style={{ '--tw-ring-color': primaryColor } as any} />
-                        )}
-                        {isRecording ? <button onClick={stopRecording} className="bg-red-500 text-white p-4 rounded-2xl"><Square size={24} fill="currentColor" /></button> : (newMessage.trim() || audioBlob) ? <button onClick={handleSendMessage} disabled={isSendingMessage} className="text-white p-4 rounded-2xl" style={{ backgroundColor: primaryColor }}>{isSendingMessage ? <Loader2 className="animate-spin" /> : <Send />}</button> : <button onClick={startRecording} className={`p-4 rounded-2xl ${isDarkMode ? 'bg-white/10 text-white' : 'bg-gray-100 text-gray-600'}`}><Mic size={24} /></button>}
-                    </div>
-                </div>
+                <GuestbookInput
+                    primaryColor={primaryColor}
+                    isDarkMode={isDarkMode}
+                    isEventEnded={!!isEventEnded}
+                    tier={eventData?.tier}
+                    currentAudioCount={messages.filter(m => m.type === 'audio').length} 
+                    onSendMessage={handleSendMessage}
+                    onError={(msg) => setErrorMessage(msg)}
+                    inputClass={inputClass}
+                />
             )}
             </>
         )}
