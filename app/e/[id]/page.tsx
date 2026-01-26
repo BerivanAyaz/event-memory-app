@@ -18,10 +18,9 @@ import { THEMES } from "@/lib/themes";
 import { motion, AnimatePresence } from "framer-motion";
 import InstaCurator from "@/components/InstaCurator"; 
 import { compressImage } from "@/lib/compression";
-import { getThumbnailUrl } from "@/lib/utils"; 
+import { getThumbnailUrl, generateVideoThumbnail } from "@/lib/utils"; 
 import ThemeWrapper from "@/components/themes/ThemeWrapper";
 import LikeButton from "@/components/LikeButton";
-
 // --- YENİ BİLEŞENLER ---
 import AudioPlayer from "@/components/guest/AudioPlayer";
 import GuestbookInput from "@/components/guest/GuestbookInput";
@@ -34,6 +33,7 @@ import GuestLogin from "@/components/guest/GuestLogin"; // <--- YENİ EKLENDİ
 interface MediaItem {
   id: string;
   url: string;
+  thumbnailUrl?: string; 
   guestName: string;
   type: "image" | "video";
   createdAt: any;
@@ -230,7 +230,7 @@ export default function EventPage({ params }: { params: Promise<{ id: string }> 
     } 
   };
 
-  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     if (isEventEnded) {
         setErrorMessage("Etkinlik sonlandırıldığı için yeni medya yüklenemez.");
         if (fileInputRef.current) fileInputRef.current.value = "";
@@ -239,6 +239,7 @@ export default function EventPage({ params }: { params: Promise<{ id: string }> 
     if (!e.target.files || e.target.files.length === 0) return;
     const files = Array.from(e.target.files);
     
+    // Kota kontrolü (Aynı)
     if (eventData?.tier === 'free' && (totalMediaCount + files.length) > 500) {
         setErrorMessage("Ücretsiz plan limiti (500 adet) doldu!");
         if (fileInputRef.current) fileInputRef.current.value = "";
@@ -250,41 +251,65 @@ export default function EventPage({ params }: { params: Promise<{ id: string }> 
     
     for (let i = 0; i < files.length; i++) {
         let file = files[i]; 
+        let thumbnailUrl = null; // Video kapak resmi için değişken
+
+        // --- A. VİDEO İŞLEME ---
         if (file.type.startsWith('video/')) {
+            // Boyut kontrolü
             if (file.size > maxVideoSize) { 
-                setErrorMessage(`${file.name} çok büyük! (Max: ${eventData?.tier === 'free' ? '100MB' : '500MB'})`); 
-                continue; 
+                setErrorMessage(`${file.name} çok büyük!`); continue; 
             }
+            // Free paket süre kontrolü
             if (eventData?.tier === 'free') {
                 try {
                     const duration = await getVideoDuration(file);
-                    if (duration > 30) {
-                        setErrorMessage(`Video çok uzun: ${file.name} (Max: 30 sn)`);
-                        continue; 
-                    }
-                } catch (err) { console.error("Video kontrol hatası:", err); }
+                    if (duration > 30) { setErrorMessage(`Video çok uzun: ${file.name} (Max: 30 sn)`); continue; }
+                } catch (err) { console.error("Süre okunamadı", err); }
             }
-        } else if (file.type.startsWith('image/')) {
+
+            // 🌟 SİHİRLİ DOKUNUŞ: KAPAK RESMİ OLUŞTURMA 🌟
+            setCurrentFileName(`Kapak resmi hazırlanıyor: ${file.name}...`);
+            try {
+                const thumbFile = await generateVideoThumbnail(file);
+                // Kapak resmini yükle
+                const thumbRef = ref(storage, `uploads/${eventId}/${deviceId}/thumb_${Date.now()}.jpg`);
+                const thumbSnap = await uploadBytes(thumbRef, thumbFile);
+                thumbnailUrl = await getDownloadURL(thumbSnap.ref);
+            } catch (err) {
+                console.error("Thumbnail oluşturulamadı, varsayılan ikon kullanılacak.", err);
+            }
+        } 
+        // --- B. RESİM İŞLEME ---
+        else if (file.type.startsWith('image/')) {
             setCurrentFileName(`Sıkıştırılıyor: ${file.name}...`);
             file = await compressImage(file); 
         }
 
+        // --- C. ANA DOSYA YÜKLEME ---
         setCurrentFileName(`Yükleniyor (${i+1}/${files.length}): ${file.name}`);
         setUploadProgress(0); 
         
         try {
             const storageRef = ref(storage, `uploads/${eventId}/${deviceId}/${Date.now()}-${file.name}`);
             const uploadTask = uploadBytesResumable(storageRef, file);
+            
             await new Promise<void>((resolve, reject) => {
                 uploadTask.on('state_changed', 
                     (snapshot) => setUploadProgress(Math.round((snapshot.bytesTransferred / snapshot.totalBytes) * 100)), 
                     (error) => reject(error), 
                     async () => {
                         const downloadURL = await getDownloadURL(uploadTask.snapshot.ref);
+                        
+                        // Veritabanına Yazarken 'thumbnailUrl' alanını da ekliyoruz!
                         await addDoc(collection(db, "media"), {
                             eventId, guestName, deviceId, 
                             type: file.type.startsWith("video/") ? "video" : "image",
-                            url: downloadURL, isPublic: isUploadPublic, createdAt: serverTimestamp(), likeCount: 0, likes: [], storagePath: uploadTask.snapshot.ref.fullPath
+                            url: downloadURL,
+                            thumbnailUrl: thumbnailUrl, // <--- BURASI YENİ
+                            isPublic: isUploadPublic, 
+                            createdAt: serverTimestamp(), 
+                            likeCount: 0, likes: [], 
+                            storagePath: uploadTask.snapshot.ref.fullPath
                         });
                         resolve();
                     }
@@ -410,8 +435,21 @@ export default function EventPage({ params }: { params: Promise<{ id: string }> 
                                     transition={{ duration: 0.3 }}
                                     layout
                                 >
-                                {item.type === 'video' ? (
-                                    <video src={item.url + "#t=0.5"} className="w-full h-auto object-cover" />
+                              {item.type === 'video' ? (
+                                <div className="relative w-full h-auto">
+                                    {/* VİDEO YERİNE RESİM (THUMBNAIL) GÖSTERİYORUZ */}
+                                    <img 
+                                        src={item.thumbnailUrl || item.url} // Thumbnail varsa onu, yoksa videoyu (fallback)
+                                        className="w-full h-auto object-cover opacity-90" 
+                                        loading="lazy" 
+                                    />
+                                    {/* Play İkonu (Zaten vardı ama yerini garantiye alalım) */}
+                                    <div className="absolute inset-0 flex items-center justify-center pointer-events-none z-10">
+                                        <div className="bg-black/30 backdrop-blur-sm p-3 rounded-full border border-white/30 shadow-lg group-hover:scale-110 transition-transform duration-300">
+                                            <Play size={24} className="text-white fill-white" />
+                                        </div>
+                                    </div>
+                                </div>
                                 ) : (
                                     <img 
                                         src={getThumbnailUrl(item.url)} 
