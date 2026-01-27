@@ -523,7 +523,7 @@ const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
             </div>
 
             {/* ALT BAR (UPLOAD) */}
-            {activeTab !== 'guestbook' && !isUploading && (
+           {(activeTab === 'feed' || activeTab === 'mine') && !isUploading && (
                 <div className={`fixed bottom-0 left-0 right-0 border-t p-4 pb-8 z-40 shadow-xl backdrop-blur-xl transition-transform duration-500 ${isDarkMode ? 'bg-black/70 border-white/10' : 'bg-white/80 border-white/50'}`}>
                     <div className="max-w-md mx-auto flex items-center gap-4">
                         <div className="flex flex-col items-center gap-1.5 cursor-pointer group" onClick={() => setIsUploadPublic(!isUploadPublic)}>

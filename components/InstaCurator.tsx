@@ -1,8 +1,8 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { motion, useAnimation, useMotionValue, useTransform, PanInfo, AnimatePresence } from "framer-motion";
-import { RefreshCw, Check, Download, Wand2, Lock, Hand, CreditCard, X } from "lucide-react";
+import { motion, useAnimation, useMotionValue, PanInfo, AnimatePresence } from "framer-motion";
+import { RefreshCw, Check, Download, Wand2, Lock, Hand, CreditCard, X, Trash2, RotateCcw, AlertTriangle } from "lucide-react";
 import confetti from "canvas-confetti";
 
 interface MediaItem {
@@ -24,54 +24,67 @@ export default function InstaCurator({ mediaList, primaryColor, isDarkMode }: In
   const [curatorPhotos, setCuratorPhotos] = useState<MediaItem[]>([]);
   const [lockedPhotoIds, setLockedPhotoIds] = useState<string[]>([]);
   const [showResult, setShowResult] = useState(false);
+  
   const [isSpinning, setIsSpinning] = useState(false);
   const [showPaymentModal, setShowPaymentModal] = useState(false);
+  const [showResetModal, setShowResetModal] = useState(false); // <--- YENİ STATE
+  const [isInitialized, setIsInitialized] = useState(false); 
 
   // --- ANIMATION CONTROLS ---
   const controls = useAnimation();
   const rotation = useMotionValue(0);
   
+  // --- 1. SESSION STORAGE - YÜKLEME ---
+  useEffect(() => {
+    const savedPhotos = sessionStorage.getItem("insta_photos");
+    const savedLocks = sessionStorage.getItem("insta_locks");
+    const savedShow = sessionStorage.getItem("insta_show");
+
+    if (savedPhotos) setCuratorPhotos(JSON.parse(savedPhotos));
+    if (savedLocks) setLockedPhotoIds(JSON.parse(savedLocks));
+    if (savedShow) setShowResult(JSON.parse(savedShow));
+    
+    setIsInitialized(true);
+  }, []);
+
+  // --- 2. SESSION STORAGE - KAYDETME ---
+  useEffect(() => {
+    if (!isInitialized) return;
+    
+    sessionStorage.setItem("insta_photos", JSON.stringify(curatorPhotos));
+    sessionStorage.setItem("insta_locks", JSON.stringify(lockedPhotoIds));
+    sessionStorage.setItem("insta_show", JSON.stringify(showResult));
+  }, [curatorPhotos, lockedPhotoIds, showResult, isInitialized]);
+
   // --- EFFECT: 10/10 TAMAMLANDIĞINDA ---
   useEffect(() => {
-    if (lockedPhotoIds.length === 10) {
-        // 1. Konfeti Patlat
+    if (lockedPhotoIds.length === 10 && showResult) {
         const duration = 3 * 1000;
         const animationEnd = Date.now() + duration;
         const defaults = { startVelocity: 30, spread: 360, ticks: 60, zIndex: 100 };
-
         const randomInRange = (min: number, max: number) => Math.random() * (max - min) + min;
 
-        // Havai fişek efekti
         const interval: any = setInterval(function() {
             const timeLeft = animationEnd - Date.now();
-
-            if (timeLeft <= 0) {
-                return clearInterval(interval);
-            }
-
+            if (timeLeft <= 0) return clearInterval(interval);
             const particleCount = 50 * (timeLeft / duration);
             confetti({ ...defaults, particleCount, origin: { x: randomInRange(0.1, 0.3), y: Math.random() - 0.2 } });
             confetti({ ...defaults, particleCount, origin: { x: randomInRange(0.7, 0.9), y: Math.random() - 0.2 } });
         }, 250);
 
-        // 2. Modalı Aç (Biraz gecikmeli, konfeti izlensin)
         setTimeout(() => {
             setShowPaymentModal(true);
         }, 1500);
     }
-  }, [lockedPhotoIds]);
+  }, [lockedPhotoIds.length]); 
 
   // --- LOGIC ---
   const selectRandomPhotos = () => {
     const pool = mediaList.filter(m => m.type === 'image');
-    
-    // Kilitli olanları koru
     const keptPhotos = curatorPhotos.filter(p => lockedPhotoIds.includes(p.id));
     const slotsNeeded = 10 - keptPhotos.length;
-
     let availablePool = pool.filter(p => !lockedPhotoIds.includes(p.id));
     
-    // Shuffle
     for (let i = availablePool.length - 1; i > 0; i--) {
         const j = Math.floor(Math.random() * (i + 1));
         [availablePool[i], availablePool[j]] = [availablePool[j], availablePool[i]];
@@ -91,7 +104,6 @@ export default function InstaCurator({ mediaList, primaryColor, isDarkMode }: In
     }
 
     const velocity = info.velocity.x;
-    
     if (Math.abs(velocity) > 100) {
         setIsSpinning(true);
         const direction = velocity > 0 ? 1 : -1;
@@ -99,10 +111,7 @@ export default function InstaCurator({ mediaList, primaryColor, isDarkMode }: In
 
         controls.start({
             rotate: targetRotation,
-            transition: { 
-                duration: 3, 
-                ease: [0.1, 0.25, 0.3, 1]
-            }
+            transition: { duration: 3, ease: [0.1, 0.25, 0.3, 1] }
         }).then(() => {
             selectRandomPhotos();
         });
@@ -113,19 +122,34 @@ export default function InstaCurator({ mediaList, primaryColor, isDarkMode }: In
     if (lockedPhotoIds.includes(id)) {
       setLockedPhotoIds(prev => prev.filter(item => item !== id));
     } else {
-      setLockedPhotoIds(prev => [...prev, id]);
+      if (lockedPhotoIds.length < 10) {
+          setLockedPhotoIds(prev => [...prev, id]);
+      }
     }
   };
 
   const resetSpin = () => {
-      // Sadece 10 tane kilitli DEĞİLSE döndürsün
       if (lockedPhotoIds.length < 10) {
-          setShowResult(false);
+          if (lockedPhotoIds.length === 0 && curatorPhotos.length === 0) {
+             setShowResult(false);
+          } else {
+             setShowResult(false);
+          }
       }
   };
 
+  // SIFIRLAMA İŞLEMİNİ YAPAN FONKSİYON (Artık confirm sormuyor, direkt yapıyor)
+  const executeReset = () => {
+      setLockedPhotoIds([]);
+      setCuratorPhotos([]);
+      setShowResult(false);
+      setShowResetModal(false); // Modalı kapat
+      sessionStorage.removeItem("insta_photos");
+      sessionStorage.removeItem("insta_locks");
+      sessionStorage.removeItem("insta_show");
+  };
+
   const handlePaymentProcess = () => {
-      // BURAYA İLERİDE ÖDEME SİSTEMİ GELECEK
       alert("Ödeme sistemine yönlendiriliyor... (Demo: İndirme başladı)");
       downloadCurated();
       setShowPaymentModal(false);
@@ -144,8 +168,10 @@ export default function InstaCurator({ mediaList, primaryColor, isDarkMode }: In
   };
 
   // --- RENDER ---
+  if (!isInitialized) return null;
+
   return (
-    <div className="flex flex-col items-center justify-center min-h-[60vh] text-center pb-24 w-full overflow-hidden relative">
+    <div className="flex flex-col items-center justify-center min-h-[60vh] text-center pb-32 w-full overflow-hidden relative">
         
         {/* ÇARK EKRANI */}
         {!showResult && (
@@ -185,6 +211,11 @@ export default function InstaCurator({ mediaList, primaryColor, isDarkMode }: In
                 <p className="opacity-70 mb-8 text-sm px-8 max-w-xs mx-auto flex items-center justify-center gap-2">
                     {isSpinning ? "En iyi kareler seçiliyor 📸" : <><Hand size={18} className="animate-pulse" /> Çarkı tut ve hızlıca çevir!</>}
                 </p>
+                {lockedPhotoIds.length > 0 && (
+                    <div className="text-xs opacity-50 font-bold mb-4">
+                        {lockedPhotoIds.length} fotoğraf kilitli olarak çeviriyorsun.
+                    </div>
+                )}
             </motion.div>
         )}
 
@@ -196,14 +227,18 @@ export default function InstaCurator({ mediaList, primaryColor, isDarkMode }: In
                         <h3 className="font-bold text-lg">Senin Seçkin</h3>
                         <p className="text-xs opacity-60">{lockedPhotoIds.length}/10 Kilitlendi</p>
                     </div>
-                    {/* BUTON 10/10 OLUNCA DEVRE DIŞI KALIR */}
-                    <button 
-                        onClick={resetSpin} 
-                        disabled={lockedPhotoIds.length === 10}
-                        className={`text-sm font-bold flex items-center gap-1 px-3 py-2 rounded-lg transition-colors ${lockedPhotoIds.length === 10 ? 'bg-green-500 text-white cursor-default' : 'bg-white/10 hover:bg-white/20'}`}
-                    >
-                        {lockedPhotoIds.length === 10 ? <><Check size={16}/> Albüm Tamam!</> : <><RefreshCw size={16} /> {lockedPhotoIds.length > 0 ? 'Kalanları Çevir' : 'Tekrar Çevir'}</>}
-                    </button>
+                    <div className="flex gap-2">
+                        <button 
+                            onClick={lockedPhotoIds.length === 10 ? () => setShowPaymentModal(true) : resetSpin} 
+                            className={`text-sm font-bold flex items-center gap-1 px-3 py-2 rounded-lg transition-colors shadow-sm ${
+                                lockedPhotoIds.length === 10 
+                                ? 'bg-green-500 text-white animate-bounce' 
+                                : 'bg-white/10 hover:bg-white/20 border border-white/10'
+                            }`}
+                        >
+                            {lockedPhotoIds.length === 10 ? <><Check size={16}/> Albüm Tamam!</> : <><RefreshCw size={16} /> {lockedPhotoIds.length > 0 ? 'Kalanları Çevir' : 'Tekrar Çevir'}</>}
+                        </button>
+                    </div>
                 </div>
 
                 <div className="grid grid-cols-2 md:grid-cols-5 gap-3 mb-24 px-1">
@@ -225,16 +260,83 @@ export default function InstaCurator({ mediaList, primaryColor, isDarkMode }: In
                     })}
                 </div>
 
-                <div className={`fixed bottom-0 left-0 right-0 border-t p-4 z-40 backdrop-blur-xl shadow-[0_-10px_40px_rgba(0,0,0,0.1)] ${isDarkMode ? 'bg-black/80 border-white/10' : 'bg-white/90 border-white/50'}`}>
+                {/* --- ALT BUTON BARI --- */}
+                <div className={`fixed bottom-0 left-0 right-0 border-t p-4 z-[60] backdrop-blur-xl shadow-[0_-10px_40px_rgba(0,0,0,0.2)] ${isDarkMode ? 'bg-black/90 border-white/10' : 'bg-white/95 border-white/50'}`}>
                     <div className="max-w-md mx-auto flex gap-3">
-                        <button onClick={() => { setLockedPhotoIds([]); setShowResult(false); }} className={`flex-1 py-4 font-bold rounded-2xl ${isDarkMode ? 'bg-white/10 text-white' : 'bg-gray-200 text-gray-700'}`}>Vazgeç</button>
-                        <button onClick={() => setShowPaymentModal(true)} className="flex-[2] py-4 text-white font-bold text-lg rounded-2xl shadow-xl flex items-center justify-center gap-2" style={{ backgroundColor: primaryColor }}>
-                            <Download size={22} /> {lockedPhotoIds.length === 10 ? 'Albümü Al' : 'Seçilenleri Al'}
-                        </button>
+                        
+                        {/* SENARYO 1: ALBÜM TAMAMLANDI (10/10) */}
+                        {lockedPhotoIds.length === 10 ? (
+                            <>
+                                {/* SOL: YENİDEN BAŞLA (Modalı açar) */}
+                                <button 
+                                    onClick={() => setShowResetModal(true)} // Direkt fonksiyonu çağırmak yerine modalı açıyoruz
+                                    className={`flex-1 py-4 font-bold rounded-2xl flex items-center justify-center gap-2 transition-colors ${isDarkMode ? 'bg-red-500/10 text-red-400 hover:bg-red-500/20' : 'bg-red-50 text-red-600 hover:bg-red-100'}`}
+                                >
+                                    <RotateCcw size={20} /> <span className="text-sm">Baştan Başla</span>
+                                </button>
+
+                                {/* SAĞ: ÖDE VE İNDİR */}
+                                <button 
+                                    onClick={() => setShowPaymentModal(true)} 
+                                    className="flex-[2] py-4 text-white font-bold text-lg rounded-2xl shadow-xl flex items-center justify-center gap-2 hover:scale-[1.02] active:scale-95 transition-all" 
+                                    style={{ backgroundColor: primaryColor }}
+                                >
+                                    <CreditCard size={22} /> Öde ve İndir
+                                </button>
+                            </>
+                        ) : (
+                            /* SENARYO 2: HENÜZ BİTMEDİ (Seçim Aşaması) */
+                            <>
+                                <button onClick={() => { setLockedPhotoIds([]); setShowResult(false); }} className={`flex-1 py-4 font-bold rounded-2xl ${isDarkMode ? 'bg-white/10 text-white' : 'bg-gray-200 text-gray-700'}`}>
+                                    Vazgeç
+                                </button>
+                                <button onClick={() => setShowPaymentModal(true)} className="flex-[2] py-4 text-white font-bold text-lg rounded-2xl shadow-xl flex items-center justify-center gap-2 opacity-50 cursor-not-allowed" disabled style={{ backgroundColor: primaryColor }}>
+                                    <Download size={22} /> {lockedPhotoIds.length}/10 Seçildi
+                                </button>
+                            </>
+                        )}
+
                     </div>
                 </div>
             </motion.div>
         )}
+
+        {/* --- YENİ: SIFIRLAMA ONAY MODALI (RESET MODAL) --- */}
+        <AnimatePresence>
+            {showResetModal && (
+                <motion.div 
+                    initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+                    className="fixed inset-0 z-[110] flex items-center justify-center bg-black/80 backdrop-blur-sm p-6"
+                >
+                    <motion.div 
+                        initial={{ scale: 0.9, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.9, opacity: 0 }}
+                        className={`w-full max-w-xs rounded-[2rem] p-6 shadow-2xl text-center border ${isDarkMode ? 'bg-[#1a1a1a] text-white border-white/10' : 'bg-white text-gray-900 border-gray-100'}`}
+                    >
+                        <div className="w-16 h-16 mx-auto bg-red-100 text-red-500 rounded-full flex items-center justify-center mb-4">
+                            <AlertTriangle size={32} />
+                        </div>
+                        <h3 className="text-xl font-bold mb-2">Emin misin?</h3>
+                        <p className="text-sm opacity-60 mb-6">
+                            Mevcut seçimlerin ve oluşturduğun albüm tamamen silinecek. Baştan başlamak istiyor musun?
+                        </p>
+                        <div className="flex gap-3">
+                            <button 
+                                onClick={() => setShowResetModal(false)}
+                                className={`flex-1 py-3 font-bold rounded-xl ${isDarkMode ? 'bg-white/10 hover:bg-white/20' : 'bg-gray-100 hover:bg-gray-200'}`}
+                            >
+                                Vazgeç
+                            </button>
+                            <button 
+                                onClick={executeReset}
+                                className="flex-1 py-3 font-bold rounded-xl bg-red-500 text-white hover:bg-red-600 shadow-lg shadow-red-500/30"
+                            >
+                                Evet, Sıfırla
+                            </button>
+                        </div>
+                    </motion.div>
+                </motion.div>
+            )}
+        </AnimatePresence>
 
         {/* ÖDEME MODALI (PAYMENT MODAL) */}
         <AnimatePresence>
@@ -247,7 +349,6 @@ export default function InstaCurator({ mediaList, primaryColor, isDarkMode }: In
                         initial={{ y: 100, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 100, opacity: 0 }}
                         className={`w-full max-w-sm rounded-[2rem] p-6 relative overflow-hidden shadow-2xl ${isDarkMode ? 'bg-[#1a1a1a] text-white border border-white/10' : 'bg-white text-gray-900'}`}
                     >
-                        {/* Kapat Butonu */}
                         <button onClick={() => setShowPaymentModal(false)} className="absolute top-4 right-4 p-2 bg-gray-100/10 rounded-full hover:bg-gray-100/20"><X size={20} /></button>
                         
                         <div className="text-center mb-6 mt-2">
@@ -277,6 +378,14 @@ export default function InstaCurator({ mediaList, primaryColor, isDarkMode }: In
                             style={{ backgroundColor: primaryColor }}
                         >
                             Öde ve İndir
+                        </button>
+                        
+                        {/* Burada da Modal açarak sıfırlama yapabiliriz */}
+                        <button 
+                            onClick={() => { setShowPaymentModal(false); setShowResetModal(true); }}
+                            className="w-full mt-4 py-2 text-xs font-bold text-red-500 opacity-60 hover:opacity-100"
+                        >
+                            Vazgeç ve Yeniden Oluştur
                         </button>
                         
                         <p className="text-[10px] text-center mt-4 opacity-40">
