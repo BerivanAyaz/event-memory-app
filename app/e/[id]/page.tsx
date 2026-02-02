@@ -3,7 +3,7 @@
 import { useState, useEffect, useRef, use } from "react";
 import { db, storage } from "@/lib/firebase"; 
 import { 
-  collection, addDoc, deleteDoc, doc, getDoc, updateDoc,
+  collection, addDoc, deleteDoc, doc, getDoc, updateDoc, setDoc,
   arrayUnion, arrayRemove, increment, serverTimestamp, 
   query, where, orderBy, onSnapshot 
 } from "firebase/firestore";
@@ -138,7 +138,7 @@ export default function EventPage({ params }: { params: Promise<{ id: string }> 
 
   useEffect(() => {
     if (!deviceId) return;
-    const qFeed = query(collection(db, "media"), where("eventId", "==", eventId), where("isPublic", "==", true), orderBy("createdAt", "desc"));
+    const qFeed = query(collection(db, "media"), where("eventId", "==", eventId), where("isPublic", "==", true), where("isApproved", "==", true), orderBy("createdAt", "desc"));
     const qMine = query(collection(db, "media"), where("eventId", "==", eventId), where("deviceId", "==", deviceId), orderBy("createdAt", "desc"));
     const qMessages = query(collection(db, "messages"), where("eventId", "==", eventId), orderBy("createdAt", "desc"));
     const qTotal = query(collection(db, "media"), where("eventId", "==", eventId));
@@ -311,6 +311,17 @@ const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
                             likeCount: 0, likes: [], 
                             storagePath: uploadTask.snapshot.ref.fullPath
                         });
+                        // YENİ: GATEKEEPER TETİKLEYİCİSİ
+                        // Misafir yükleme yaptığı an "hasUploaded: true" işaretlenir ve Dashboard'a düşer.
+                        await setDoc(doc(db, "guests", deviceId), {
+                            deviceId,
+                            eventId,
+                            guestName,
+                            hasUploaded: true, // <--- KİLİT NOKTA BURASI
+                            lastUploadAt: serverTimestamp(),
+                            // Eğer statüsü yoksa 'pending' yap, varsa dokunma.
+                            status: 'pending' // Varsayılan olarak beklemeye alıyoruz
+                        }, { merge: true });
                         resolve();
                     }
                 );

@@ -1,16 +1,18 @@
 "use client";
 import React, { useState } from 'react';
+// DÜZELTİLDİ: Eksik tüm ikonlar eklendi (MonitorPlay, Sparkles, ShieldCheck vs.)
 import { 
-  LayoutDashboard, Palette, Sliders, Crown, UserCheck, Power, Trash2, Check, Loader2, X , MonitorPlay, Zap
+  LayoutDashboard, Palette, Sliders, Crown, UserCheck, Power, Trash2, Check, Loader2, X, 
+  MonitorPlay, Zap, ShieldCheck, Sparkles 
 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { db } from "@/lib/firebase"; 
-import { doc, deleteDoc } from "firebase/firestore"; // Sadece silme işlemi için ufak bir import kaldı
+import { doc, deleteDoc } from "firebase/firestore"; 
 import JSZip from 'jszip';
 import { saveAs } from 'file-saver';
 import { THEMES } from "@/lib/themes";
 
-// --- CUSTOM HOOKS (YENİ) ---
+// --- CUSTOM HOOKS ---
 import { useEventData } from '@/hooks/useEventData';
 import { useGuestManager } from '@/hooks/useGuestManager';
 
@@ -24,7 +26,17 @@ export default function Dashboard() {
   
   // 1. HOOKS: Tüm veri ve mantığı buradan çekiyoruz
   const { user, eventData, photos, loading, createEvent, endEvent, updateTheme } = useEventData();
-  const { pendingGuests, approvedGuests, guestCount, guestMedias, approveGuest, banGuest } = useGuestManager(eventData?.id);
+  
+  // DÜZELTİLDİ: Sadece fonksiyonları değil, listeleri de çekiyoruz (pendingGuests, approvedGuests vb.)
+  // Ve manuel state tanımlamalarını siliyoruz çünkü hook zaten veriyor.
+  const { 
+      pendingGuests, 
+      approvedGuests, 
+      guestCount, 
+      guestMedias, 
+      approveGuest, 
+      banGuest 
+  } = useGuestManager(eventData?.id);
 
   // --- UI STATE ---
   const [activeTab, setActiveTab] = useState<'overview' | 'guests' | 'settings'>('overview');
@@ -94,7 +106,7 @@ export default function Dashboard() {
       if(confirm("Emin misin?")) await banGuest(guestId);
   };
 
-  // Medya Silme İşlemi (Bunu hook'a almadık çünkü çok spesifik bir UI aksiyonu)
+  // Medya Silme İşlemi
   const handleDeleteRequest = (photoId: string) => setPhotoToDelete(photoId);
   const executeDeletePhoto = async () => {
       if (!photoToDelete) return;
@@ -184,21 +196,48 @@ export default function Dashboard() {
       </div>
 
       <main className="max-w-7xl mx-auto p-4 md:p-6">
+        
         {activeTab === 'overview' && (
-            <OverviewTab photos={photos} guestCount={guestCount} eventData={eventData} isDownloading={isDownloading} handleDownloadZip={handleDownloadZip} setSelectedPhoto={setSelectedPhoto} />
+            <OverviewTab 
+                photos={photos} 
+                guestCount={guestCount} 
+                eventData={eventData} 
+                isDownloading={isDownloading}
+                handleDownloadZip={handleDownloadZip}
+                setSelectedPhoto={setSelectedPhoto}
+            />
         )}
+
         {activeTab === 'guests' && (
-            <GuestsTab pendingGuests={pendingGuests} approvedGuests={approvedGuests} guestMedias={guestMedias} handleApproveGuest={onHandleApproveGuest} handleBanGuest={onHandleBanGuest} />
+            <GuestsTab 
+                pendingGuests={pendingGuests}
+                approvedGuests={approvedGuests}
+                guestMedias={guestMedias}
+                handleApproveGuest={onHandleApproveGuest}
+                handleBanGuest={onHandleBanGuest}
+            />
         )}
+
         {activeTab === 'settings' && (
-            <SettingsTab eventData={eventData} isUpdatingTheme={isUpdatingTheme} handleThemeSelect={onHandleThemeSelect} handleCopyLink={handleCopyLink} linkCopied={linkCopied} setShowUpgradeModal={setShowUpgradeModal} setShowEndEventModal={setShowEndEventModal} activeTabUpdater={setActiveTab} router={router} />
+            <SettingsTab 
+                eventData={eventData}
+                isUpdatingTheme={isUpdatingTheme}
+                handleThemeSelect={onHandleThemeSelect}
+                handleCopyLink={handleCopyLink}
+                linkCopied={linkCopied}
+                setShowUpgradeModal={setShowUpgradeModal}
+                setShowEndEventModal={setShowEndEventModal}
+                activeTabUpdater={setActiveTab}
+                router={router}
+            />
         )}
+
       </main>
 
-      {/* --- MODALS (AYNEN KORUNDU) --- */}
+      {/* GLOBAL MODALS */}
       
-      {/* Lightbox */}
-       {selectedPhoto && (
+      {/* Lightbox Modal */}
+      {selectedPhoto && (
         <div className="fixed inset-0 z-50 bg-black/95 flex justify-center items-center p-4 animate-in fade-in duration-200" onClick={() => setSelectedPhoto(null)}>
             <button className="absolute top-4 right-4 text-white p-2 transition-colors hover:text-gray-300"><X size={32}/></button>
             <button onClick={(e) => { e.stopPropagation(); handleDeleteRequest(selectedPhoto.id); }} className="absolute top-4 left-4 bg-red-500/20 hover:bg-red-600 text-red-400 hover:text-white px-4 py-2 rounded-full flex gap-2 transition-colors border border-red-500/20"><Trash2 size={18}/> Sil</button>
@@ -206,13 +245,11 @@ export default function Dashboard() {
         </div>
       )}
 
-   {/* --- UPGRADE MODAL (ZENGİN İÇERİK) --- */}
+      {/* Upgrade Modal (ZENGİN İÇERİKLİ) */}
       {showUpgradeModal && (
         <div className="fixed inset-0 z-[60] flex items-center justify-center p-4">
             <div className="absolute inset-0 bg-slate-900/60 backdrop-blur-sm" onClick={() => setShowUpgradeModal(false)}></div>
             <div className="relative bg-white w-full max-w-md rounded-2xl shadow-2xl overflow-hidden animate-in zoom-in-95 duration-300">
-                
-                {/* Modal Header */}
                 <div className="bg-gradient-to-br from-amber-400 to-orange-500 p-6 text-white text-center relative overflow-hidden">
                     <div className="relative z-10">
                         <div className="w-16 h-16 bg-white/20 rounded-full flex items-center justify-center mx-auto mb-4 backdrop-blur-sm border border-white/30">
@@ -224,8 +261,6 @@ export default function Dashboard() {
                     <div className="absolute top-0 right-0 -mr-8 -mt-8 w-32 h-32 bg-white/10 rounded-full blur-2xl"></div>
                     <div className="absolute bottom-0 left-0 -ml-8 -mb-8 w-32 h-32 bg-black/10 rounded-full blur-2xl"></div>
                 </div>
-                
-                {/* Modal Body (Özellik Listesi) */}
                 <div className="p-6 space-y-4">
                     <div className="space-y-3">
                         <div className="flex items-center gap-3 p-3 bg-gray-50 rounded-lg">
@@ -250,82 +285,43 @@ export default function Dashboard() {
                             </div>
                         </div>
                     </div>
-
-                    <button 
-                        onClick={() => { setShowUpgradeModal(false); setActiveTab('settings'); }}
-                        className="w-full bg-slate-900 text-white py-3.5 rounded-xl font-bold text-sm hover:bg-slate-800 transition-colors shadow-lg shadow-slate-200"
-                    >
-                        Planları İncele
-                    </button>
-                    <button 
-                        onClick={() => setShowUpgradeModal(false)}
-                        className="w-full py-2 text-gray-500 text-xs font-medium hover:text-gray-800"
-                    >
-                        Belki Daha Sonra
-                    </button>
+                    <button onClick={() => { setShowUpgradeModal(false); setActiveTab('settings'); }} className="w-full bg-slate-900 text-white py-3.5 rounded-xl font-bold text-sm hover:bg-slate-800 transition-colors shadow-lg shadow-slate-200">Planları İncele</button>
+                    <button onClick={() => setShowUpgradeModal(false)} className="w-full py-2 text-gray-500 text-xs font-medium hover:text-gray-800">Belki Daha Sonra</button>
                 </div>
             </div>
         </div>
-      )}   
-
+      )}
+      
       {/* Delete Confirmation */}
-  {photoToDelete && (
+      {photoToDelete && (
         <div className="fixed inset-0 z-[90] flex items-center justify-center p-4">
             <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={() => setPhotoToDelete(null)}></div>
             <div className="relative bg-white w-full max-w-sm rounded-2xl shadow-2xl overflow-hidden animate-in zoom-in-95 duration-300">
                 <div className="p-6 text-center">
-                    <div className="w-16 h-16 bg-red-100 text-red-600 rounded-full flex items-center justify-center mx-auto mb-4">
-                        <Trash2 size={32} />
-                    </div>
+                    <div className="w-16 h-16 bg-red-100 text-red-600 rounded-full flex items-center justify-center mx-auto mb-4"><Trash2 size={32} /></div>
                     <h2 className="text-xl font-bold text-gray-900 mb-2">Emin misin?</h2>
-                    <p className="text-sm text-gray-500 mb-6">
-                        Bu fotoğrafı kalıcı olarak silmek üzeresiniz. Bu işlem geri alınamaz.
-                    </p>
+                    <p className="text-sm text-gray-500 mb-6">Bu fotoğrafı kalıcı olarak silmek üzeresiniz. Bu işlem geri alınamaz.</p>
                     <div className="flex gap-3">
-                        <button 
-                            onClick={() => setPhotoToDelete(null)} 
-                            className="flex-1 py-3 font-bold rounded-xl bg-gray-100 text-gray-700 hover:bg-gray-200 transition-colors"
-                        >
-                            Vazgeç
-                        </button>
-                        <button 
-                            onClick={executeDeletePhoto} 
-                            className="flex-1 py-3 font-bold rounded-xl bg-red-600 text-white hover:bg-red-700 transition-colors shadow-lg shadow-red-200"
-                        >
-                            Evet, Sil
-                        </button>
+                        <button onClick={() => setPhotoToDelete(null)} className="flex-1 py-3 font-bold rounded-xl bg-gray-100 text-gray-700 hover:bg-gray-200 transition-colors">Vazgeç</button>
+                        <button onClick={executeDeletePhoto} className="flex-1 py-3 font-bold rounded-xl bg-red-600 text-white hover:bg-red-700 transition-colors shadow-lg shadow-red-200">Evet, Sil</button>
                     </div>
                 </div>
             </div>
         </div>
-      )}      
- 
-   
-       {showEndEventModal && (
+      )}
+      
+      {/* End Event Modal */}
+      {showEndEventModal && (
         <div className="fixed inset-0 z-[60] flex items-center justify-center p-4">
             <div className="absolute inset-0 bg-slate-900/60 backdrop-blur-sm" onClick={() => setShowEndEventModal(false)}></div>
             <div className="relative bg-white w-full max-w-sm rounded-2xl shadow-2xl overflow-hidden animate-in zoom-in-95 duration-300">
                 <div className="p-6 text-center">
-                    <div className="w-16 h-16 bg-red-100 text-red-600 rounded-full flex items-center justify-center mx-auto mb-4">
-                        <Power size={32} />
-                    </div>
+                    <div className="w-16 h-16 bg-red-100 text-red-600 rounded-full flex items-center justify-center mx-auto mb-4"><Power size={32} /></div>
                     <h2 className="text-xl font-bold text-gray-900 mb-2">Emin misiniz?</h2>
-                    <p className="text-sm text-gray-500 mb-6">
-                        Etkinliği sonlandırmak üzeresiniz. Bu işlem geri alınamaz ve misafir erişimi kapatılacaktır.
-                    </p>
+                    <p className="text-sm text-gray-500 mb-6">Etkinliği sonlandırmak üzeresiniz. Bu işlem geri alınamaz ve misafir erişimi kapatılacaktır.</p>
                     <div className="flex gap-3">
-                        <button 
-                            onClick={() => setShowEndEventModal(false)}
-                            className="flex-1 py-3 font-bold rounded-xl bg-gray-100 text-gray-700 hover:bg-gray-200 transition-colors"
-                        >
-                            Vazgeç
-                        </button>
-                        <button 
-                            onClick={onHandleEndEvent}
-                            className="flex-1 py-3 font-bold rounded-xl bg-red-600 text-white hover:bg-red-700 transition-colors shadow-lg shadow-red-200"
-                        >
-                            Evet, Bitir
-                        </button>
+                        <button onClick={() => setShowEndEventModal(false)} className="flex-1 py-3 font-bold rounded-xl bg-gray-100 text-gray-700 hover:bg-gray-200 transition-colors">Vazgeç</button>
+                        <button onClick={onHandleEndEvent} className="flex-1 py-3 font-bold rounded-xl bg-red-600 text-white hover:bg-red-700 transition-colors shadow-lg shadow-red-200">Evet, Bitir</button>
                     </div>
                 </div>
             </div>
@@ -338,11 +334,3 @@ export default function Dashboard() {
     </div>
   );
 }
- 
-
-
-
-
-
-
-    
