@@ -11,7 +11,7 @@ import { ref, uploadBytes, getDownloadURL, uploadBytesResumable } from "firebase
 import { 
   Loader2, Camera, Image as ImageIcon, Lock, Globe, 
   Trash2, User, X, AlertCircle, MessageSquare, 
-  Play
+  Play, Ban
 } from "lucide-react";
 
 import { THEMES } from "@/lib/themes";
@@ -82,7 +82,7 @@ export default function EventPage({ params }: { params: Promise<{ id: string }> 
   const [isEventLoading, setIsEventLoading] = useState(true);
   const [guestName, setGuestName] = useState<string>("");
   const [deviceId, setDeviceId] = useState<string>(""); 
-  
+  const [isBanned, setIsBanned] = useState(false); // <--- YENİ: Ban durumu
   // SİLİNEN STATE'LER: inputValue, kvkkAccepted, showKvkkModal (Artık GuestLogin'de)
 
   const [isLoaded, setIsLoaded] = useState(false);
@@ -160,6 +160,24 @@ export default function EventPage({ params }: { params: Promise<{ id: string }> 
     }
   }, [feedMedia, myMedia]);
 
+  // --- YENİ: CANLI BAN KONTROLÜ ---
+  useEffect(() => {
+    if (!deviceId) return;
+    
+    // Misafirin kendi belgesini dinliyoruz
+    const unsub = onSnapshot(doc(db, "guests", deviceId), (docSnap) => {
+        if (docSnap.exists()) {
+            const data = docSnap.data();
+            // Eğer statüsü 'banned' ise state'i true yap
+            if (data.status === 'banned') {
+                setIsBanned(true);
+            } else {
+                setIsBanned(false);
+            }
+        }
+    });
+    return () => unsub();
+  }, [deviceId]);
   // --- ACTIONS ---
   
   // SİLİNDİ: handleLogin fonksiyonu (Artık GuestLogin içinde)
@@ -224,6 +242,14 @@ export default function EventPage({ params }: { params: Promise<{ id: string }> 
             eventId, guestName, deviceId, text: text.trim(), audioUrl: downloadURL,
             audioDuration: duration, type: downloadURL ? "audio" : "text", createdAt: serverTimestamp()
         });
+    // 2. Misafiri "Aktivite Yaptı" olarak işaretle ki Dashboard'a düşsün
+    await setDoc(doc(db, "guests", deviceId), {
+        hasUploaded: true, // Dashboard filtresine takılmasını sağlar
+        lastUploadAt: serverTimestamp(),
+        // Not: Eğer kullanıcın zaten 'approved' ise onu 'pending' yapıp kısıtlamak istemeyebilirsin.
+        // Ama şimdilik senin upload mantığınla aynı olması için 'pending' bırakıyorum.
+        status: 'pending' 
+    }, { merge: true });
     } catch (error) { 
         setErrorMessage("Mesaj gönderilemedi."); 
         throw error; 
@@ -332,7 +358,22 @@ const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
   };
 
   if (!isLoaded || isEventLoading) return <div className="h-screen flex items-center justify-center bg-gray-50"><Loader2 className="animate-spin text-indigo-600" size={32} /></div>;
-
+  if (isBanned) {
+    return (
+      <div className="min-h-screen flex flex-col items-center justify-center p-6 text-center bg-gray-50">
+        <div className="w-24 h-24 bg-red-100 text-red-600 rounded-full flex items-center justify-center mb-6 animate-bounce">
+            <Ban size={48} />
+        </div>
+        <h1 className="text-3xl font-bold text-gray-900 mb-2">Erişim Engellendi</h1>
+        <p className="text-gray-500 max-w-xs mx-auto">
+            Üzgünüz, bu etkinliğe erişiminiz yönetici tarafından kısıtlanmıştır.
+        </p>
+        {/* <div className="mt-8 p-4 bg-white rounded-xl border border-gray-200 shadow-sm text-xs text-gray-400">
+            ID: {deviceId.slice(0, 8)}...
+        </div> */}
+      </div>
+    );
+  }
   const isEventEnded = eventData?.status === 'ended' || (eventData?.expiresAt && new Date() > new Date(eventData.expiresAt.seconds * 1000));
   const displayList = activeTab === "feed" ? feedMedia : myMedia; 
 

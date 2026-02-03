@@ -27,11 +27,17 @@ export default function Dashboard() {
   // 1. HOOKS: Tüm veri ve mantığı buradan çekiyoruz
   const { user, eventData, photos, loading, createEvent, endEvent, updateTheme } = useEventData();
   
+  const [inspectingGuest, setInspectingGuest] = useState<any>(null); // Hangi misafir inceleniyor?
+const [guestHistory, setGuestHistory] = useState<any[]>([]); // O misafirin geçmişi
+const { fetchGuestHistory } = useGuestManager(eventData?.id); // Hook'tan fonksiyonu al
+
   // DÜZELTİLDİ: Sadece fonksiyonları değil, listeleri de çekiyoruz (pendingGuests, approvedGuests vb.)
   // Ve manuel state tanımlamalarını siliyoruz çünkü hook zaten veriyor.
   const { 
       pendingGuests, 
       approvedGuests, 
+      bannedGuests,
+      unbanGuest,
       guestCount, 
       guestMedias, 
       approveGuest, 
@@ -40,8 +46,7 @@ export default function Dashboard() {
 
   // --- UI STATE ---
   const [activeTab, setActiveTab] = useState<'overview' | 'guests' | 'settings'>('overview');
-  const [guestToBan, setGuestToBan] = useState<string | null>(null);
-  // UI & Actions State
+  const [guestToBan, setGuestToBan] = useState<any>(null);  // UI & Actions State
   const [isUpdatingTheme, setIsUpdatingTheme] = useState(false);
   const [isDownloading, setIsDownloading] = useState(false);
   const [selectedPhoto, setSelectedPhoto] = useState<any>(null);
@@ -96,21 +101,27 @@ export default function Dashboard() {
         setIsUpdatingTheme(false);
     }
   };
-
+// 2. FONKSİYON EKLE
+const handleInspect = async (guest: any) => {
+    setInspectingGuest(guest);
+    const history = await fetchGuestHistory(guest.id, guest.deviceId);
+    setGuestHistory(history);
+};
   // Misafir İşlemleri
 const onHandleApproveGuest = async (guest: any) => {
       await approveGuest(guest);
   };
 
-  const onHandleBanGuest = (guestId: string) => {
-      setGuestToBan(guestId); // Artık confirm yok, sadece state'i güncelliyoruz.
-  };
+const onHandleBanGuest = (guest: any) => {
+    setGuestToBan(guest); 
+};
 
-  const executeBanGuest = async () => {
-      if (!guestToBan) return;
-      await banGuest(guestToBan);
-      setGuestToBan(null); // İşlem bitince modalı kapat
-  };
+  // executeBanGuest fonksiyonunda sadece ID'yi değil, tüm objeyi gönderiyoruz
+const executeBanGuest = async () => {
+    if (!guestToBan) return;
+    await banGuest(guestToBan); // <--- DEĞİŞİKLİK BURADA (tüm objeyi gönderdik)
+    setGuestToBan(null);
+};
 
   // Medya Silme İşlemi
   const handleDeleteRequest = (photoId: string) => setPhotoToDelete(photoId);
@@ -218,9 +229,12 @@ const onHandleApproveGuest = async (guest: any) => {
             <GuestsTab 
                 pendingGuests={pendingGuests}
                 approvedGuests={approvedGuests}
+                bannedGuests={bannedGuests}
+                handleUnbanGuest={unbanGuest} 
                 guestMedias={guestMedias}
                 handleApproveGuest={onHandleApproveGuest}
                 handleBanGuest={onHandleBanGuest}
+                onInspect={handleInspect}
             />
         )}
 
@@ -362,7 +376,83 @@ const onHandleApproveGuest = async (guest: any) => {
             </div>
         </div>
       )}
+{inspectingGuest && (
+    <div className="fixed inset-0 z-[100] bg-black/90 backdrop-blur-md flex items-center justify-center p-4">
+        <div className="bg-gray-100 w-full max-w-2xl h-[80vh] rounded-3xl overflow-hidden flex flex-col shadow-2xl relative">
+            
+            {/* HEADER */}
+            <div className="bg-white p-4 border-b flex items-center justify-between sticky top-0 z-10">
+                <div className="flex items-center gap-3">
+                    <div className="w-10 h-10 bg-indigo-100 text-indigo-600 rounded-full flex items-center justify-center font-bold text-lg">
+                        {inspectingGuest.guestName.charAt(0).toUpperCase()}
+                    </div>
+                    <div>
+                        <h3 className="font-bold text-lg">{inspectingGuest.guestName}</h3>
+                        <p className="text-xs text-gray-500">Toplam {guestHistory.length} aktivite</p>
+                    </div>
+                </div>
+                <button onClick={() => setInspectingGuest(null)} className="p-2 hover:bg-gray-100 rounded-full"><X size={24} /></button>
+            </div>
 
+            {/* BODY (SCROLLABLE) */}
+            <div className="flex-1 overflow-y-auto p-6 space-y-6">
+{guestHistory.map((item, i) => (
+                    <div key={i} className="flex gap-4">
+                        <div className="flex flex-col items-center">
+                            <div className="w-3 h-3 bg-gray-300 rounded-full mt-2"></div>
+                            <div className="w-0.5 h-full bg-gray-200 my-1"></div>
+                        </div>
+                        <div className="flex-1 pb-6">
+                            <div className="bg-white p-4 rounded-2xl shadow-sm border border-gray-100">
+                                <p className="text-xs text-gray-400 mb-2 font-mono">
+                                    {item.createdAt?.seconds ? new Date(item.createdAt.seconds * 1000).toLocaleTimeString() : 'Zaman yok'}
+                                </p>
+                                
+                                {/* KONTROL BURADA DEĞİŞTİ: item.type yerine item.activityType */}
+                                {item.activityType === 'media' ? (
+                                    // MEDYA İSE (item.type burada 'video' veya 'image' olarak orijinal halinde duruyor)
+                                    (item.type === 'video' || item.type.startsWith('video/')) ? (
+                                        <div className="relative">
+                                            <video src={item.url} controls className="w-full rounded-lg max-h-60 object-cover bg-black" />
+                                            <div className="absolute top-2 right-2 bg-black/50 text-white text-[10px] px-2 py-1 rounded">Video</div>
+                                        </div>
+                                    ) : (
+                                        <div className="relative">
+                                            <img src={item.url} className="w-full rounded-lg max-h-60 object-contain bg-black/5" />
+                                            <div className="absolute top-2 right-2 bg-black/50 text-white text-[10px] px-2 py-1 rounded">Fotoğraf</div>
+                                        </div>
+                                    )
+                                ) : (
+                                    // MESAJ İSE
+                                    item.audioUrl ? (
+                                        <div className="space-y-1">
+                                            <div className="text-xs text-indigo-500 font-bold uppercase tracking-wider">Ses Kaydı</div>
+                                            <audio src={item.audioUrl} controls className="w-full" />
+                                        </div>
+                                    ) : (
+                                        <div className="space-y-1">
+                                            <div className="text-xs text-gray-400 font-bold uppercase tracking-wider">Mesaj</div>
+                                            <p className="text-gray-800 text-lg font-medium">"{item.text}"</p>
+                                        </div>
+                                    )
+                                )}
+                            </div>
+                        </div>
+                    </div>
+                ))}
+              
+            </div>
+
+            {/* FOOTER (ACTION) */}
+            <div className="p-4 bg-white border-t flex gap-3">
+                <button onClick={() => { onHandleBanGuest(inspectingGuest); setInspectingGuest(null); }} className="flex-1 py-3 font-bold text-red-600 bg-red-50 hover:bg-red-100 rounded-xl transition-colors">Reddet & Engelle</button>
+                <button onClick={() => { onHandleApproveGuest(inspectingGuest); setInspectingGuest(null); }} className="flex-[2] py-3 font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl shadow-lg transition-colors flex items-center justify-center gap-2">
+                    <Check size={20} /> Tümünü Onayla
+                </button>
+            </div>
+        </div>
+    </div>
+)}
       {/* Success Modal */}
       {successMessage && <div className="fixed inset-0 z-[90] flex justify-center items-center bg-black/60"><div className="bg-white p-6 rounded-xl text-center"><Check className="mx-auto text-green-500 mb-2" size={48}/><p>{successMessage}</p><button onClick={() => setSuccessMessage(null)} className="mt-4 bg-gray-900 text-white px-6 py-2 rounded-lg">Tamam</button></div></div>}
 
