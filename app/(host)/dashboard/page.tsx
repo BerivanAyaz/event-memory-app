@@ -3,7 +3,7 @@ import React, { useState } from 'react';
 // DÜZELTİLDİ: Eksik tüm ikonlar eklendi (MonitorPlay, Sparkles, ShieldCheck vs.)
 import { 
   LayoutDashboard, Palette, Sliders, Crown, UserCheck, Power, Trash2, Check, Loader2, X, 
-  MonitorPlay, Zap, ShieldCheck, Sparkles 
+  MonitorPlay, Ban, Zap, ShieldCheck, Sparkles 
 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { db } from "@/lib/firebase"; 
@@ -40,7 +40,7 @@ export default function Dashboard() {
 
   // --- UI STATE ---
   const [activeTab, setActiveTab] = useState<'overview' | 'guests' | 'settings'>('overview');
-  
+  const [guestToBan, setGuestToBan] = useState<string | null>(null);
   // UI & Actions State
   const [isUpdatingTheme, setIsUpdatingTheme] = useState(false);
   const [isDownloading, setIsDownloading] = useState(false);
@@ -98,12 +98,18 @@ export default function Dashboard() {
   };
 
   // Misafir İşlemleri
-  const onHandleApproveGuest = async (guest: any) => {
+const onHandleApproveGuest = async (guest: any) => {
       await approveGuest(guest);
   };
 
-  const onHandleBanGuest = async (guestId: string) => {
-      if(confirm("Emin misin?")) await banGuest(guestId);
+  const onHandleBanGuest = (guestId: string) => {
+      setGuestToBan(guestId); // Artık confirm yok, sadece state'i güncelliyoruz.
+  };
+
+  const executeBanGuest = async () => {
+      if (!guestToBan) return;
+      await banGuest(guestToBan);
+      setGuestToBan(null); // İşlem bitince modalı kapat
   };
 
   // Medya Silme İşlemi
@@ -309,7 +315,36 @@ export default function Dashboard() {
             </div>
         </div>
       )}
-      
+      {guestToBan && (
+        <div className="fixed inset-0 z-[90] flex items-center justify-center p-4">
+            <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={() => setGuestToBan(null)}></div>
+            <div className="relative bg-white w-full max-w-sm rounded-2xl shadow-2xl overflow-hidden animate-in zoom-in-95 duration-300">
+                <div className="p-6 text-center">
+                    <div className="w-16 h-16 bg-red-100 text-red-600 rounded-full flex items-center justify-center mx-auto mb-4">
+                        <Ban size={32} />
+                    </div>
+                    <h2 className="text-xl font-bold text-gray-900 mb-2">Misafiri Engelle?</h2>
+                    <p className="text-sm text-gray-500 mb-6">
+                        Bu misafiri engellemek üzeresiniz. Engellenen misafirler etkinliğe erişemez ve yeni yükleme yapamazlar.
+                    </p>
+                    <div className="flex gap-3">
+                        <button 
+                            onClick={() => setGuestToBan(null)} 
+                            className="flex-1 py-3 font-bold rounded-xl bg-gray-100 text-gray-700 hover:bg-gray-200 transition-colors"
+                        >
+                            Vazgeç
+                        </button>
+                        <button 
+                            onClick={executeBanGuest} 
+                            className="flex-1 py-3 font-bold rounded-xl bg-red-600 text-white hover:bg-red-700 transition-colors shadow-lg shadow-red-200"
+                        >
+                            Engelle
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+      )}
       {/* End Event Modal */}
       {showEndEventModal && (
         <div className="fixed inset-0 z-[60] flex items-center justify-center p-4">
