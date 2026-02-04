@@ -84,15 +84,15 @@ export default function EventPage({ params }: { params: Promise<{ id: string }> 
   const [deviceId, setDeviceId] = useState<string>(""); 
   const [isBanned, setIsBanned] = useState(false); // <--- YENİ: Ban durumu
   // SİLİNEN STATE'LER: inputValue, kvkkAccepted, showKvkkModal (Artık GuestLogin'de)
-
+  const [guestStatus, setGuestStatus] = useState<string>('pending'); // Varsayılan pending 
   const [isLoaded, setIsLoaded] = useState(false);
   const [activeTab, setActiveTab] = useState<"feed" | "mine" | "guestbook" | "curator">("feed");
   const [feedMedia, setFeedMedia] = useState<MediaItem[]>([]);
   const [myMedia, setMyMedia] = useState<MediaItem[]>([]);
-  
+  const [myMessages, setMyMessages] = useState<MessageItem[]>([]);
   const [totalMediaCount, setTotalMediaCount] = useState(0);
   const [messages, setMessages] = useState<MessageItem[]>([]);
-  
+  const qMyMessages = query(collection(db, "messages"), where("eventId", "==", eventId), where("deviceId", "==", deviceId), orderBy("createdAt", "desc"));
   // Yükleme ve UI State'leri
   const [isUploadPublic, setIsUploadPublic] = useState(true);
   const [selectedMedia, setSelectedMedia] = useState<MediaItem | null>(null);
@@ -140,15 +140,22 @@ export default function EventPage({ params }: { params: Promise<{ id: string }> 
     if (!deviceId) return;
     const qFeed = query(collection(db, "media"), where("eventId", "==", eventId), where("isPublic", "==", true), where("isApproved", "==", true), orderBy("createdAt", "desc"));
     const qMine = query(collection(db, "media"), where("eventId", "==", eventId), where("deviceId", "==", deviceId), orderBy("createdAt", "desc"));
-    const qMessages = query(collection(db, "messages"), where("eventId", "==", eventId), orderBy("createdAt", "desc"));
+// SADECE ONAYLI MESAJLARI ÇEK
+  const qMessages = query(
+    collection(db, "messages"), 
+    where("eventId", "==", eventId), 
+    where("isApproved", "==", true), // <--- BU ÇOK ÖNEMLİ
+    orderBy("createdAt", "desc")
+);    
     const qTotal = query(collection(db, "media"), where("eventId", "==", eventId));
 
     const unsubFeed = onSnapshot(qFeed, (snap) => setFeedMedia(snap.docs.map(doc => ({ id: doc.id, ...doc.data() } as MediaItem))));
     const unsubMine = onSnapshot(qMine, (snap) => setMyMedia(snap.docs.map(doc => ({ id: doc.id, ...doc.data() } as MediaItem))));
     const unsubMessages = onSnapshot(qMessages, (snap) => setMessages(snap.docs.map(doc => ({ id: doc.id, ...doc.data() } as MessageItem))));
+    const unsubMyMessages = onSnapshot(qMyMessages, (snap) => setMyMessages(snap.docs.map(doc => ({ id: doc.id, ...doc.data() } as MessageItem))));
     const unsubTotal = onSnapshot(qTotal, (snap) => setTotalMediaCount(snap.size));
 
-    return () => { unsubFeed(); unsubMine(); unsubMessages(); unsubTotal(); };
+    return () => { unsubFeed(); unsubMine(); unsubMessages(); unsubMyMessages(); unsubTotal(); };
   }, [eventId, deviceId]);
 
   useEffect(() => {
@@ -161,14 +168,16 @@ export default function EventPage({ params }: { params: Promise<{ id: string }> 
   }, [feedMedia, myMedia]);
 
   // --- YENİ: CANLI BAN KONTROLÜ ---
-  useEffect(() => {
+
+    
+useEffect(() => {
     if (!deviceId) return;
     
-    // Misafirin kendi belgesini dinliyoruz
     const unsub = onSnapshot(doc(db, "guests", deviceId), (docSnap) => {
         if (docSnap.exists()) {
             const data = docSnap.data();
-            // Eğer statüsü 'banned' ise state'i true yap
+            setGuestStatus(data.status || 'pending'); // Statüyü kaydet
+            
             if (data.status === 'banned') {
                 setIsBanned(true);
             } else {
@@ -238,18 +247,27 @@ export default function EventPage({ params }: { params: Promise<{ id: string }> 
             const snapshot = await uploadBytes(storageRef, audioBlob);
             downloadURL = await getDownloadURL(snapshot.ref);
         }
+   
+        const isAutoApproved = guestStatus === 'approved';
+
         await addDoc(collection(db, "messages"), {
-            eventId, guestName, deviceId, text: text.trim(), audioUrl: downloadURL,
-            audioDuration: duration, type: downloadURL ? "audio" : "text", createdAt: serverTimestamp()
+            eventId, guestName, deviceId, 
+            text: text.trim(), 
+            audioUrl: downloadURL,
+            audioDuration: duration, 
+            type: downloadURL ? "audio" : "text", 
+            createdAt: serverTimestamp(),
+            isApproved: isAutoApproved // <--- DİNAMİK ONAY
         });
-    // 2. Misafiri "Aktivite Yaptı" olarak işaretle ki Dashboard'a düşsün
-    await setDoc(doc(db, "guests", deviceId), {
-        hasUploaded: true, // Dashboard filtresine takılmasını sağlar
-        lastUploadAt: serverTimestamp(),
-        // Not: Eğer kullanıcın zaten 'approved' ise onu 'pending' yapıp kısıtlamak istemeyebilirsin.
-        // Ama şimdilik senin upload mantığınla aynı olması için 'pending' bırakıyorum.
-        status: 'pending' 
-    }, { merge: true });
+
+        // Misafir zaten onaylıysa statüsünü bozma, değilse 'pending' kalsın
+        await setDoc(doc(db, "guests", deviceId), {
+            hasUploaded: true, 
+            lastUploadAt: serverTimestamp(),
+            // status: 'pending' SATIRINI SİL VEYA GÜNCELLEME
+            // Eğer misafir zaten approved ise status alanına dokunmuyoruz.
+            ...(guestStatus !== 'approved' ? { status: 'pending' } : {}) 
+        }, { merge: true });
     } catch (error) { 
         setErrorMessage("Mesaj gönderilemedi."); 
         throw error; 
@@ -325,7 +343,7 @@ const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
                     (error) => reject(error), 
                     async () => {
                         const downloadURL = await getDownloadURL(uploadTask.snapshot.ref);
-                        
+                        const isAutoApproved = guestStatus === 'approved';
                         // Veritabanına Yazarken 'thumbnailUrl' alanını da ekliyoruz!
                         await addDoc(collection(db, "media"), {
                             eventId, guestName, deviceId, 
@@ -333,21 +351,26 @@ const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
                             url: downloadURL,
                             thumbnailUrl: thumbnailUrl, // <--- BURASI YENİ
                             isPublic: isUploadPublic, 
+                            isApproved: isAutoApproved, // <--- DİNAMİK ONAY
                             createdAt: serverTimestamp(), 
                             likeCount: 0, likes: [], 
                             storagePath: uploadTask.snapshot.ref.fullPath
                         });
                         // YENİ: GATEKEEPER TETİKLEYİCİSİ
                         // Misafir yükleme yaptığı an "hasUploaded: true" işaretlenir ve Dashboard'a düşer.
-                        await setDoc(doc(db, "guests", deviceId), {
-                            deviceId,
-                            eventId,
-                            guestName,
-                            hasUploaded: true, // <--- KİLİT NOKTA BURASI
-                            lastUploadAt: serverTimestamp(),
-                            // Eğer statüsü yoksa 'pending' yap, varsa dokunma.
-                            status: 'pending' // Varsayılan olarak beklemeye alıyoruz
-                        }, { merge: true });
+                      await setDoc(doc(db, "guests", deviceId), {
+                        deviceId,
+                        eventId,
+                        guestName,
+                        hasUploaded: true,
+                        lastUploadAt: serverTimestamp(),
+                        
+                        // 👇 YENİ MANTIK BURADA 👇
+                        // "Eğer misafirin mevcut statüsü 'approved' DEĞİLSE, status'ü 'pending' yap."
+                        // "Eğer 'approved' ise, bu satırı hiç koyma (mevcut durumu koru)."
+                        ...(guestStatus !== 'approved' ? { status: 'pending' } : {})
+                        
+                    }, { merge: true });
                         resolve();
                     }
                 );
@@ -375,7 +398,38 @@ const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     );
   }
   const isEventEnded = eventData?.status === 'ended' || (eventData?.expiresAt && new Date() > new Date(eventData.expiresAt.seconds * 1000));
-  const displayList = activeTab === "feed" ? feedMedia : myMedia; 
+// LİSTE BİRLEŞTİRME MANTIĞI
+  const getCombinedList = (publicList: any[], myList: any[]) => {
+      const combined = [...publicList];
+      myList.forEach(item => {
+          if (!combined.find(i => i.id === item.id)) {
+              combined.push(item);
+          }
+      });
+      return combined.sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0));
+  };
+
+  const combinedMedia = getCombinedList(feedMedia, myMedia);
+
+  // --- 👆 BURAYA KADAR EKLE 👆 ---
+// --- SENIOR TOUCH: AKILLI LİSTE BİRLEŞTİRME ---
+  const mergeLists = (publicList: any[], myList: any[]) => {
+      const combined = [...publicList];
+      myList.forEach(item => {
+          // Eğer listede zaten yoksa (onaysızsa) ekle
+          if (!combined.find(i => i.id === item.id)) {
+              combined.push(item);
+          }
+      });
+      // Yeniden eskiye sırala
+      return combined.sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0));
+  };
+
+  // 1. Medyaları Birleştir
+  const displayList = mergeLists(feedMedia, myMedia); // displayList artık birleşik liste
+
+  // 2. Mesajları Birleştir
+  const combinedMessages = mergeLists(messages, myMessages); // combinedMessages artık birleşik liste
 
   return (
     <ThemeWrapper themeId={eventData?.theme}>
@@ -415,7 +469,7 @@ const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
             {/* TABLAR */}
             <div className={`border-b sticky top-[68px] z-20 backdrop-blur-xl transition-colors duration-300 ${isDarkMode ? 'bg-black/60 border-white/5' : 'bg-white/90 border-gray-200'}`}>
                 <div className="flex justify-center max-w-md mx-auto px-2">
-                    {["feed", "guestbook", "curator", "mine"].map((tab) => (
+                    {["feed", "guestbook", "curator"].map((tab) => (
                         <button key={tab} onClick={() => setActiveTab(tab as any)} className={`flex-1 py-4 text-sm font-bold text-center border-b-2 transition-all flex items-center justify-center gap-2 relative overflow-hidden`} style={{ borderColor: activeTab === tab ? primaryColor : 'transparent', color: activeTab === tab ? primaryColor : (isDarkMode ? 'rgba(255,255,255,0.4)' : '#9CA3AF'), opacity: activeTab === tab ? 1 : 0.7 }}>
                             {tab === "feed" && <Globe size={18} />} {tab === "guestbook" && <MessageSquare size={18} />} {tab === "mine" && <User size={18} />}
                             <span className="relative z-10">{tab === "feed" ? "Anı Akışı" : tab === "guestbook" ? "Defter" : tab === "curator" ? "InstaÇark" : "Benimkiler"}</span>
@@ -428,7 +482,7 @@ const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
             <div className="px-3 py-6 max-w-7xl mx-auto min-h-[60vh]">
                 
                 {/* 1. GALERİ VE BENİMKİLER (GRID) */}
-                {(activeTab === 'feed' || activeTab === 'mine') && (
+                {activeTab === 'feed' && (
                     <>
                         {/* KOTA BARI */}
                         {eventData?.tier === 'free' && activeTab === 'feed' && (
@@ -487,6 +541,14 @@ const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
                                     transition={{ duration: 0.3 }}
                                     layout
                                 >
+                             {item.deviceId === deviceId && !item.isApproved && (
+                                <div className="absolute top-2 left-2 z-30">
+                                    <div className="bg-yellow-500/90 backdrop-blur-md text-white text-[10px] font-bold px-2 py-1 rounded-lg shadow-sm flex items-center gap-1 animate-pulse">
+                                        <Loader2 size={10} className="animate-spin" />
+                                        ONAY BEKLİYOR
+                                    </div>
+                                </div>
+                            )}
                               {item.type === 'video' ? (
                                 <div className="relative w-full h-auto">
                                     {/* VİDEO YERİNE RESİM (THUMBNAIL) GÖSTERİYORUZ */}
@@ -522,6 +584,15 @@ const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
                                     </div>
 
                                     {!item.isPublic && <div className="absolute bottom-2 left-2 right-2"><span className="bg-black/60 text-white text-[10px] font-bold px-2 py-1 rounded-lg inline-flex items-center gap-1 backdrop-blur-md"><Lock size={10} /> Gizli</span></div>}
+                                 {/* 👇 BU KODU HEMEN ALTINA YAPIŞTIR 👇 */}
+                                    {item.deviceId === deviceId && !item.isApproved && (
+                                        <div className="absolute top-2 left-2 z-30">
+                                            <div className="bg-yellow-500/90 backdrop-blur-md text-white text-[10px] font-bold px-2 py-1 rounded-lg shadow-sm flex items-center gap-1 animate-pulse">
+                                                <Loader2 size={10} className="animate-spin" />
+                                                ONAY BEKLİYOR
+                                            </div>
+                                        </div>
+                                    )}
                                 </motion.div>
                                 ))
                             )}
@@ -538,14 +609,22 @@ const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
                 {/* 3. DEFTER */}
                 {activeTab === 'guestbook' && (
                     <div className="max-w-md mx-auto space-y-4 pb-24">
-                        {messages.length === 0 ? (
+                        {combinedMessages.length === 0 ? (
                             <div className="text-center py-20 opacity-50">
                                 <MessageSquare size={64} className="mx-auto mb-4 opacity-50" />
                                 <p className="text-lg font-bold">Defter henüz boş.</p>
                             </div>
                         ) : (
-                            messages.map((msg) => (
+                            combinedMessages.map((msg) => (
                                 <motion.div key={msg.id} className={`p-6 rounded-3xl border relative group transition-all hover:shadow-md ${cardClass}`} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}>
+                                    {msg.deviceId === deviceId && !(msg as any).isApproved && (
+                                <div className="absolute -top-3 -right-2 z-20">
+                                    <div className="bg-yellow-100 text-yellow-700 border border-yellow-200 text-[10px] font-bold px-3 py-1 rounded-full shadow-sm flex items-center gap-1">
+                                        <Loader2 size={10} className="animate-spin" />
+                                        Onay Bekleniyor
+                                    </div>
+                                </div>
+                            )}
                                     {msg.text && <p className="text-base leading-relaxed mb-4 whitespace-pre-wrap font-medium opacity-90">{msg.text}</p>}
                                     {msg.type === 'audio' && msg.audioUrl && (
                                         <AudioPlayer 
@@ -554,6 +633,23 @@ const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
                                             primaryColor={primaryColor} 
                                             isDarkMode={isDarkMode} 
                                         />
+                                    )}
+                                    {msg.deviceId === deviceId && !msg.isApproved && (
+                                    <div className="absolute -top-3 -right-2 z-20">
+                                        <div className="bg-yellow-100 text-yellow-700 border border-yellow-200 text-[10px] font-bold px-3 py-1 rounded-full shadow-sm flex items-center gap-1">
+                                            <Loader2 size={10} className="animate-spin" />
+                                            Onay Bekleniyor
+                                        </div>
+                                    </div>
+                                )}
+                                    {/* --- HAYALET ETİKET (MESAJ İÇİN) - EN TEPEYE EKLE --- */}
+                                    {msg.deviceId === deviceId && !(msg as any).isApproved && (
+                                        <div className="absolute -top-3 -right-2 z-20">
+                                            <div className="bg-yellow-100 text-yellow-700 border border-yellow-200 text-[10px] font-bold px-3 py-1 rounded-full shadow-sm flex items-center gap-1">
+                                                <Loader2 size={10} className="animate-spin" />
+                                                Onay Bekleniyor
+                                            </div>
+                                        </div>
                                     )}
                                     <div className="flex items-center justify-between mt-4 pt-4 border-t border-current border-opacity-10">
                                         <div className="flex items-center gap-2.5">
@@ -575,7 +671,7 @@ const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
             </div>
 
             {/* ALT BAR (UPLOAD) */}
-           {(activeTab === 'feed' || activeTab === 'mine') && !isUploading && (
+           {activeTab === 'feed' && !isUploading && (
                 <div className={`fixed bottom-0 left-0 right-0 border-t p-4 pb-8 z-40 shadow-xl backdrop-blur-xl transition-transform duration-500 ${isDarkMode ? 'bg-black/70 border-white/10' : 'bg-white/80 border-white/50'}`}>
                     <div className="max-w-md mx-auto flex items-center gap-4">
                         <div className="flex flex-col items-center gap-1.5 cursor-pointer group" onClick={() => setIsUploadPublic(!isUploadPublic)}>

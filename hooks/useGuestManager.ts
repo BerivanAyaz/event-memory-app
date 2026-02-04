@@ -59,7 +59,11 @@ const unbanGuest = async (guestId: string) => {
           mediaSnaps.forEach((doc) => {
               batch.update(doc.ref, { isApproved: true });
           });
-
+          const qMessages = query(collection(db, "messages"), where("deviceId", "==", guest.deviceId));
+          const messageSnaps = await getDocs(qMessages);
+          messageSnaps.forEach((doc) => {
+              batch.update(doc.ref, { isApproved: true });
+          });
           await batch.commit();
       } catch (error) { 
           console.error("Onay hatası:", error);

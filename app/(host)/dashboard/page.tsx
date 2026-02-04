@@ -174,9 +174,9 @@ const executeBanGuest = async () => {
         <div className="max-w-md w-full bg-white rounded-2xl shadow-xl p-8">
             <h1 className="text-2xl font-bold mb-6 text-center text-gray-900">Etkinlik Oluştur</h1>
             <form onSubmit={onHandleCreateEvent} className="space-y-4">
-                <input type="text" placeholder="Etkinlik Adı" className="w-full p-3 border rounded-xl" value={newEventName} onChange={e => setNewEventName(e.target.value)} required />
-                <select className="w-full p-3 border rounded-xl bg-white" value={newEventType} onChange={e => setNewEventType(e.target.value)}><option value="wedding">💍 Düğün</option><option value="birthday">🎂 Doğum Günü</option><option value="corporate">💼 Kurumsal</option><option value="party">🎉 Parti</option><option value="other">🎈 Diğer</option></select>
-                <button disabled={isCreating} className="w-full bg-indigo-600 text-white py-3 rounded-xl font-bold">{isCreating ? "..." : "Başla"}</button>
+                <input type="text" placeholder="Etkinlik Adı" className="w-full p-3 border rounded-xl text-gray-900" value={newEventName} onChange={e => setNewEventName(e.target.value)} required />
+                <select className="w-full p-3 border rounded-xl bg-white text-gray-900" value={newEventType} onChange={e => setNewEventType(e.target.value)}><option value="wedding">💍 Düğün</option><option value="birthday">🎂 Doğum Günü</option><option value="corporate">💼 Kurumsal</option><option value="party">🎉 Parti</option><option value="other">🎈 Diğer</option></select>
+                <button disabled={isCreating} className="w-full bg-indigo-600 text-white py-3 rounded-xl font-bold text-gray-900">{isCreating ? "..." : "Başla"}</button>
             </form>
         </div>
       </div>

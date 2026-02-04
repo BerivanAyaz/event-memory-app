@@ -30,7 +30,7 @@ export default function GuestsTab({ pendingGuests, approvedGuests, guestMedias, 
             <div className="w-16 h-16 bg-gray-50 rounded-full flex items-center justify-center mx-auto mb-3">
               <Check size={32} className="opacity-30" />
             </div>
-            <p className="font-medium">Süper! Şu an onay bekleyen yeni misafir yok.</p>
+            <p className="font-medium">Onay bekleyen yeni misafir yok.</p>
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
