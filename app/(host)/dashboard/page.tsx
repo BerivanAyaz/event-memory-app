@@ -25,8 +25,7 @@ export default function Dashboard() {
   const router = useRouter();
   
   // 1. HOOKS: Tüm veri ve mantığı buradan çekiyoruz
-  const { user, eventData, photos, loading, createEvent, endEvent, updateTheme } = useEventData();
-  
+  const { user, eventData, photos, messages, deleteMessage, loading, createEvent, endEvent, updateTheme } = useEventData();
   const [inspectingGuest, setInspectingGuest] = useState<any>(null); // Hangi misafir inceleniyor?
 const [guestHistory, setGuestHistory] = useState<any[]>([]); // O misafirin geçmişi
 const { fetchGuestHistory } = useGuestManager(eventData?.id); // Hook'tan fonksiyonu al
@@ -217,6 +216,8 @@ const executeBanGuest = async () => {
         {activeTab === 'overview' && (
             <OverviewTab 
                 photos={photos} 
+                messages={messages} 
+                onDeleteMessage={deleteMessage} 
                 guestCount={guestCount} 
                 eventData={eventData} 
                 isDownloading={isDownloading}

@@ -6,13 +6,14 @@ import { auth, db } from "@/lib/firebase";
 import { onAuthStateChanged } from "firebase/auth";
 import { 
   collection, query, where, getDocs, addDoc, 
-  serverTimestamp, onSnapshot, orderBy, doc, updateDoc 
+  serverTimestamp, onSnapshot, orderBy, doc, updateDoc, deleteDoc
 } from "firebase/firestore";
 
 export function useEventData() {
   const [user, setUser] = useState<any>(null);
   const [eventData, setEventData] = useState<any>(null);
   const [photos, setPhotos] = useState<any[]>([]);
+  const [messages, setMessages] = useState<any[]>([]); // <--- YENİ: Mesajlar State
   const [loading, setLoading] = useState(true);
 
   // 1. Kullanıcı ve Etkinlik Verisini Çek
@@ -36,8 +37,18 @@ export function useEventData() {
               orderBy("createdAt", "desc")
             );
             
+            
             onSnapshot(mediaQuery, (snapshot) => {
               setPhotos(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })));
+            });
+            // 2. Mesajları Dinle (YENİ KISIM) 👇
+            const messageQuery = query(
+                collection(db, "messages"),
+                where("eventId", "==", eventId),
+                orderBy("createdAt", "desc")
+            );
+            onSnapshot(messageQuery, (snapshot) => {
+                setMessages(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })));
             });
           }
         } catch (error) {
@@ -99,14 +110,24 @@ export function useEventData() {
       throw error;
     }
   };
+  // YENİ: Mesaj Silme Fonksiyonu 👇
+  const deleteMessage = async (msgId: string) => {
+      try {
+          await deleteDoc(doc(db, "messages", msgId));
+      } catch (error) {
+          console.error("Mesaj silinemedi:", error);
+      }
+  }
 
   return { 
     user, 
     eventData, 
     photos, 
+    messages, 
     loading, 
     createEvent, 
     endEvent, 
-    updateTheme 
+    updateTheme,
+    deleteMessage
   };
 }
