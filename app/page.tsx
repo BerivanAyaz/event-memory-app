@@ -1,5 +1,6 @@
 "use client";
-
+import { useState } from "react"; // State için
+import { Menu, X } from "lucide-react"; // İkonlar için
 import Link from "next/link";
 import { motion } from "framer-motion";
 import { 
@@ -21,7 +22,7 @@ import {
 } from "lucide-react";
 
 export default function LandingPage() {
-  
+  const [isMenuOpen, setIsMenuOpen] = useState(false);
   const fadeInUp = {
     hidden: { opacity: 0, y: 20 },
     visible: { opacity: 1, y: 0 }
@@ -41,19 +42,21 @@ export default function LandingPage() {
     <div className="min-h-screen bg-white text-gray-900 font-sans selection:bg-indigo-100 selection:text-indigo-900 scroll-smooth">
       
       {/* --- NAVBAR --- */}
-      <nav className="fixed top-0 left-0 right-0 z-50 bg-white/80 backdrop-blur-md border-b border-gray-100">
+     {/* --- NAVBAR --- */}
+      <nav className="fixed top-0 left-0 right-0 z-50 bg-white/80 backdrop-blur-md border-b border-gray-100 transition-all duration-300">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex justify-between items-center h-20">
+            
             {/* Logo */}
-            <div className="flex items-center gap-2 cursor-pointer" onClick={() => window.scrollTo(0,0)}>
+            <div className="flex items-center gap-2 cursor-pointer z-50" onClick={() => window.scrollTo(0,0)}>
               <div className="w-10 h-10 bg-gradient-to-br from-indigo-600 to-purple-600 rounded-xl flex items-center justify-center text-white shadow-lg shadow-indigo-200">
                 <Camera size={24} />
               </div>
               <span className="font-bold text-xl tracking-tight text-gray-900">EventMemory</span>
             </div>
 
-            {/* Desktop Linkler (Sayfa İçi) */}
-            <div className="hidden md:flex items-center gap-6 text-sm font-medium text-gray-600">
+            {/* Desktop Linkler (Sadece PC) */}
+            <div className="hidden lg:flex items-center gap-6 text-sm font-medium text-gray-600">
               <a href="#features" className="hover:text-indigo-600 transition-colors">Özellikler</a>
               <a href="#how-it-works" className="hover:text-indigo-600 transition-colors">Nasıl Çalışır?</a>
               <a href="#about" className="hover:text-indigo-600 transition-colors">Hakkımızda</a>
@@ -62,22 +65,54 @@ export default function LandingPage() {
               </Link>
             </div>
 
-            {/* Sağ Butonlar */}
+            {/* Sağ Butonlar (PC) & Hamburger (Mobil) */}
             <div className="flex items-center gap-3">
-              <Link href="/login" className="text-sm font-bold text-gray-600 hover:text-gray-900 px-3 py-2">
-                Giriş Yap
-              </Link>
-             <Link 
-              href="/register" 
-              className="flex items-center gap-2 bg-gray-900 text-white px-3 py-2 text-xs md:px-5 md:py-2.5 md:text-sm font-bold rounded-full hover:bg-gray-800 transition-all shadow-xl shadow-gray-200 hover:shadow-2xl active:scale-95 whitespace-nowrap"
-            >
-              <LayoutDashboard className="w-3 h-3 md:w-4 md:h-4" /> 
-              Etkinlik Oluştur
-            </Link>
               
+              {/* PC İçin Butonlar (Mobilde Gizli) */}
+              <div className="hidden lg:flex items-center gap-3">
+                <Link href="/login" className="px-5 py-2.5 text-sm font-bold text-gray-700 bg-white border border-gray-300 rounded-full transition-all duration-300 hover:border-indigo-600 hover:text-indigo-600 hover:shadow-md">
+                  Giriş Yap
+                </Link>
+                <Link href="/register" className="group flex items-center gap-2 px-5 py-2.5 text-sm font-bold text-white transition-all duration-300 bg-gradient-to-r from-indigo-600 to-purple-600 rounded-full shadow-lg shadow-indigo-200 hover:shadow-indigo-400 hover:-translate-y-0.5 active:scale-95">
+                  <LayoutDashboard className="w-4 h-4 transition-transform group-hover:rotate-12" /> 
+                  <span>Kayıt Ol</span>
+                </Link>
+              </div>
+
+              {/* Hamburger Buton (Sadece Mobil) */}
+              <button 
+                className="lg:hidden p-2 text-gray-600 hover:bg-gray-100 rounded-lg transition-colors z-50"
+                onClick={() => setIsMenuOpen(!isMenuOpen)}
+              >
+                {isMenuOpen ? <X size={28} /> : <Menu size={28} />}
+              </button>
             </div>
           </div>
         </div>
+
+        {/* MOBİL MENÜ (Açılır Panel) */}
+        <motion.div 
+          initial={false}
+          animate={isMenuOpen ? { height: 'auto', opacity: 1 } : { height: 0, opacity: 0 }}
+          className="lg:hidden overflow-hidden bg-white border-b border-gray-100 absolute top-20 left-0 right-0 shadow-xl"
+        >
+          <div className="px-4 pt-4 pb-8 space-y-4 flex flex-col items-center text-center">
+            <a href="#features" onClick={() => setIsMenuOpen(false)} className="block w-full py-3 text-lg font-medium text-gray-700 hover:text-indigo-600 hover:bg-indigo-50 rounded-xl transition-colors">Özellikler</a>
+            <a href="#how-it-works" onClick={() => setIsMenuOpen(false)} className="block w-full py-3 text-lg font-medium text-gray-700 hover:text-indigo-600 hover:bg-indigo-50 rounded-xl transition-colors">Nasıl Çalışır?</a>
+            <a href="#about" onClick={() => setIsMenuOpen(false)} className="block w-full py-3 text-lg font-medium text-gray-700 hover:text-indigo-600 hover:bg-indigo-50 rounded-xl transition-colors">Hakkımızda</a>
+            
+            <Link href="/support" onClick={() => setIsMenuOpen(false)} className="inline-flex items-center gap-2 text-purple-600 font-bold bg-purple-50 px-6 py-3 rounded-full">
+              <Rocket size={18} /> Destek Ol
+            </Link>
+
+            <div className="w-full h-px bg-gray-100 my-2"></div>
+
+            <div className="flex flex-col gap-3 w-full">
+              <Link href="/login" className="w-full py-3 text-gray-700 font-bold border border-indigo-600 rounded-xl">Giriş Yap</Link>
+              <Link href="/register" className="w-full py-3 text-white font-bold bg-gradient-to-r from-indigo-600 to-purple-600 rounded-xl shadow-lg shadow-indigo-200">Kayıt Ol</Link>
+            </div>
+          </div>
+        </motion.div>
       </nav>
 
       {/* --- HERO SECTION --- */}
@@ -95,7 +130,7 @@ export default function LandingPage() {
               <Zap size={14} className="fill-indigo-700" /> Yeni Nesil Etkinlik Deneyimi
             </motion.div>
 
-            <motion.h1 variants={fadeInUp} className="text-5xl md:text-7xl font-extrabold tracking-tight text-gray-900 leading-[1.1]">
+            <motion.h1 variants={fadeInUp} className="text-5xl lg:text-7xl font-extrabold tracking-tight text-gray-900 leading-[1.1]">
               Anılarınızı <span className="text-transparent bg-clip-text bg-gradient-to-r from-indigo-600 via-purple-600 to-pink-500">Dijitalleştirin</span>
             </motion.h1>
             
@@ -130,7 +165,7 @@ export default function LandingPage() {
             <p className="text-gray-500">Standart fotoğrafçılık deneyimini teknolojiyle birleştiriyoruz.</p>
           </div>
 
-          <div className="grid md:grid-cols-3 gap-8">
+          <div className="grid lg:grid-cols-3 gap-8">
             <FeatureCard 
               icon={Smartphone} 
               title="Uygulama Yok" 
@@ -158,8 +193,8 @@ export default function LandingPage() {
             <p className="text-lg text-gray-500">Karmaşık kurulumlar yok. Dakikalar içinde etkinliğinizi oluşturun.</p>
           </div>
 
-          <div className="relative grid md:grid-cols-3 gap-12">
-            <div className="hidden md:block absolute top-12 left-[16%] right-[16%] h-0.5 bg-gradient-to-r from-indigo-100 via-purple-100 to-indigo-100 -z-10"></div>
+          <div className="relative grid lg:grid-cols-3 gap-12">
+            <div className="hidden lg:block absolute top-12 left-[16%] right-[16%] h-0.5 bg-gradient-to-r from-indigo-100 via-purple-100 to-indigo-100 -z-10"></div>
             <StepCard number="1" icon={CalendarPlus} title="Etkinliği Oluştur" desc="Panelden etkinliğinin adını ve tarihini gir. Sana özel yönetim panelin anında hazır olsun." />
             <StepCard number="2" icon={QrCode} title="QR Kodu Paylaş" desc="Otomatik üretilen QR kodu indir. Davetiyelere bas veya masalara yerleştir." />
             <StepCard number="3" icon={MonitorPlay} title="Şovu Başlat" desc="Canlı Duvar linkini salondaki ekrana yansıt. Misafirlerin yüklediği anılar aksın!" />
@@ -170,13 +205,13 @@ export default function LandingPage() {
       {/* --- SUPPORT / VIZYON --- */}
       <section className="py-24 relative overflow-hidden">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="bg-gray-900 rounded-[3rem] p-12 md:p-24 text-center relative overflow-hidden">
+          <div className="bg-gray-900 rounded-[3rem] p-12 lg:p-24 text-center relative overflow-hidden">
             <div className="absolute top-0 left-0 w-full h-full bg-[radial-gradient(circle_at_top_right,_var(--tw-gradient-stops))] from-indigo-500/30 via-transparent to-transparent"></div>
             <div className="relative z-10 max-w-2xl mx-auto">
               <div className="w-16 h-16 bg-white/10 backdrop-blur-md rounded-2xl flex items-center justify-center mx-auto mb-8 text-indigo-300">
                 <Rocket size={32} />
               </div>
-              <h2 className="text-3xl md:text-4xl font-bold text-white mb-6">Geleceği Birlikte İnşa Edelim</h2>
+              <h2 className="text-3xl lg:text-4xl font-bold text-white mb-6">Geleceği Birlikte İnşa Edelim</h2>
               <p className="text-gray-400 mb-10 text-lg leading-relaxed">
                 Yapay zeka destekli yüz tanıma, otomatik video klip oluşturma ve daha fazlası üzerinde çalışıyoruz. 
                 Bu inovasyon yolculuğunda bize destek olmak ister misiniz?
@@ -195,7 +230,7 @@ export default function LandingPage() {
           <div className="inline-flex items-center gap-2 bg-white border border-gray-200 text-gray-600 px-4 py-1.5 rounded-full text-xs font-bold uppercase tracking-wider mb-6">
             <Heart size={14} className="text-red-500 fill-red-500" /> Hikayemiz
           </div>
-          <h2 className="text-3xl md:text-4xl font-bold text-gray-900 mb-8">Biz Kimiz?</h2>
+          <h2 className="text-3xl   lg:text-4xl font-bold text-gray-900 mb-8">Biz Kimiz?</h2>
           <p className="text-lg text-gray-600 leading-loose mb-8">
             Düğünlerde, partilerde ve en özel anlarda; fotoğrafçıların sadece "mükemmel" pozları yakaladığını, 
             asıl samimi, komik ve doğal anların ise arkadaşların telefonlarında hapsolup WhatsApp gruplarında kaybolduğunu fark ettik.
@@ -215,7 +250,7 @@ export default function LandingPage() {
             <h2 className="text-3xl font-bold text-gray-900 mb-4">Güvenlik ve Gizlilik Taahhüdümüz</h2>
             <p className="text-gray-500">Verileriniz bizim değil, sizindir.</p>
           </div>
-          <div className="grid md:grid-cols-3 gap-8">
+          <div className="grid lg:grid-cols-3 gap-8">
             <div className="p-6 bg-gray-50 rounded-2xl border border-gray-100">
               <Lock className="w-10 h-10 text-indigo-600 mb-4" />
               <h3 className="text-lg font-bold mb-2">Veri Sahipliği</h3>
@@ -259,7 +294,7 @@ export default function LandingPage() {
 
       {/* --- FOOTER --- */}
       <footer className="bg-gray-900 border-t border-gray-800 py-12 text-gray-400">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col md:flex-row justify-between items-center gap-6">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col lg:flex-row justify-between items-center gap-6">
           
           <div className="flex items-center gap-2">
             <div className="w-8 h-8 bg-white/10 rounded-lg flex items-center justify-center text-white">
