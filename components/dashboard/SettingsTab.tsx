@@ -1,5 +1,5 @@
 "use client";
-import React from 'react';
+import React, {useState} from 'react';
 // Gerekli tüm ikonlar eklendi
 import { 
   Palette, MonitorPlay, Zap, Crown, Check, Sparkles, ShieldCheck, 
@@ -12,7 +12,7 @@ import { THEMES } from "@/lib/themes";
 interface SettingsTabProps {
   eventData: any;
   isUpdatingTheme: boolean;
-  handleThemeSelect: (theme: any) => void;
+  handleThemeSelect: (theme: any, useFreePremiumChoice?: boolean) => void;
   handleCopyLink: () => void;
   linkCopied: boolean;
   setShowUpgradeModal: (show: boolean) => void;
@@ -33,7 +33,46 @@ export default function SettingsTab({
   router 
 }: SettingsTabProps) {
 
-  return (
+    // Confirmation Modal State
+  const [themeToUnlock, setThemeToUnlock] = useState<any>(null);
+
+  // Tema Tıklama Mantığı
+  const onThemeClick = (theme: any) => {
+      // 1. Zaten seçiliyse işlem yapma
+      if (eventData.theme === theme.id) return;
+
+      // 2. Ultimate Kullanıcı veya Ücretsiz Tema veya Default Tema -> Direkt Değiştir
+      if (eventData.tier === 'ultimate' || !theme.isUltimate || theme.id === 'modern-indigo') {
+          handleThemeSelect(theme);
+          return;
+      }
+
+      // 3. Premium Tema Kontrolü (Free/Essential Kullanıcılar için)
+      
+      // Durum A: Hakkı zaten bu temada kullanılmış -> İzin Ver
+      if (eventData.unlockedPremiumThemeId === theme.id) {
+          handleThemeSelect(theme);
+          return;
+      }
+
+      // Durum B: Hakkı henüz HİÇ kullanılmamış -> Onay Modalı Aç
+      if (!eventData.unlockedPremiumThemeId) {
+          setThemeToUnlock(theme); // Modalı tetikler
+          return;
+      }
+
+      // Durum C: Hakkı BAŞKA bir temada kullanılmış -> Engelle ve Upgrade İste
+      setShowUpgradeModal(true);
+  };
+
+  const confirmUnlockTheme = () => {
+      if (themeToUnlock) {
+          handleThemeSelect(themeToUnlock, true); // true = hakkını kullan
+          setThemeToUnlock(null);
+      }
+  };
+
+    return (
     <div className="max-w-6xl mx-auto space-y-12 animate-in slide-in-from-bottom-4 duration-500">
       
       {/* 1. TASARIM STÜDYOSU */}
@@ -43,14 +82,22 @@ export default function SettingsTab({
             <h2 className="text-xl font-bold text-gray-900">Tasarım Stüdyosu</h2>
         </div>
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-        {THEMES.map((theme) => {
-            const isSelected = eventData.theme === theme.id || (!eventData.theme && theme.id === 'modern-indigo');
-            const isLocked = theme.isUltimate && eventData.tier !== 'ultimate';
+       {THEMES.map((theme) => {
+            const isSelected = eventData.theme === theme.id;
+            
+            // Kilit Mantığı:
+            // Ultimate değilse VE Premium ise VE (Hakkı başka temada kullanılmışsa) -> KİLİTLİ
+            const isLocked = eventData.tier !== 'ultimate' && theme.isUltimate && 
+                             (eventData.unlockedPremiumThemeId && eventData.unlockedPremiumThemeId !== theme.id);
+
+            // "Tek Seferlik Hak" Etiketi Gösterimi:
+            // Ultimate değilse VE Premium ise VE (Hakkı hiç kullanılmamışsa) -> FIRSAT
+            const isFreeChoice = eventData.tier !== 'ultimate' && theme.isUltimate && !eventData.unlockedPremiumThemeId;
 
             return (
                 <div 
                     key={theme.id} 
-                    onClick={() => handleThemeSelect(theme)} 
+                    onClick={() => onThemeClick(theme)} 
                     className={`relative bg-white rounded-2xl border-2 transition-all cursor-pointer overflow-hidden group 
                     ${isSelected ? 'border-indigo-600 ring-4 ring-indigo-50 shadow-xl scale-[1.02]' : 'border-gray-100 hover:border-indigo-200'} 
                     ${isLocked ? 'opacity-80' : 'hover:shadow-xl'}`}
@@ -60,6 +107,14 @@ export default function SettingsTab({
                             <Crown size={12} fill="currentColor" /> ULTIMATE
                         </div>
                     )}
+                    
+                    {/* Tek Seferlik Hak Rozeti */}
+                    {isFreeChoice && (
+                        <div className="absolute top-3 right-3 z-20 bg-green-500 text-white text-[10px] font-bold px-2 py-0.5 rounded shadow-sm flex items-center gap-1 animate-pulse">
+                            <Sparkles size={12} fill="currentColor" /> 1 Ücretsiz Hak
+                        </div>
+                    )}
+
                     <div className="h-40 relative overflow-hidden">
                         <img src={theme.previewImage} alt={theme.name} className={`w-full h-full object-cover transition-transform duration-700 group-hover:scale-110 ${isLocked ? 'grayscale-[0.5]' : ''}`} />
                         <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/20 to-transparent"></div>
@@ -77,7 +132,7 @@ export default function SettingsTab({
                         <h3 className={`text-xl font-bold mb-1 ${isSelected ? 'text-indigo-700' : 'text-gray-900'}`}>{theme.name}</h3>
                         <p className="text-sm text-gray-500 leading-relaxed mb-4 min-h-[40px]">{theme.description}</p>
                         <button className={`w-full py-2.5 rounded-lg text-sm font-bold transition-colors flex items-center justify-center gap-2 ${isLocked ? 'bg-amber-50 text-amber-600 border border-amber-100 hover:bg-amber-100' : isSelected ? 'bg-indigo-50 text-indigo-700' : 'bg-gray-50 text-gray-600 group-hover:bg-indigo-600 group-hover:text-white'}`}>
-                            {isLocked ? <><Lock size={14}/> Paketi Yükselt</> : (isSelected ? 'Aktif Tema' : 'Bunu Seç')}
+                            {isLocked ? <><Lock size={14}/> Paketi Yükselt</> : (isSelected ? 'Aktif Tema' : (isFreeChoice ? 'Hakkını Kullan' : 'Bunu Seç'))}
                         </button>
                     </div>
                     {isUpdatingTheme && isSelected && <div className="absolute inset-0 bg-white/50 backdrop-blur-sm flex items-center justify-center z-40"><Loader2 className="animate-spin text-indigo-600" size={32} /></div>}
@@ -86,7 +141,27 @@ export default function SettingsTab({
         })}
         </div>
       </section>
-
+{/* CONFIRMATION MODAL (TEK SEFERLİK HAK İÇİN) */}
+      {themeToUnlock && (
+        <div className="fixed inset-0 z-[70] flex items-center justify-center p-4 animate-in fade-in duration-200">
+            <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={() => setThemeToUnlock(null)}></div>
+            <div className="relative bg-white w-full max-w-sm rounded-2xl shadow-2xl p-6 text-center animate-in zoom-in-95 duration-300">
+                <div className="w-16 h-16 bg-green-100 text-green-600 rounded-full flex items-center justify-center mx-auto mb-4">
+                    <Sparkles size={32} />
+                </div>
+                <h2 className="text-xl font-bold text-gray-900 mb-2">Emin misiniz?</h2>
+                <p className="text-sm text-gray-500 mb-6">
+                    <strong>{themeToUnlock.name}</strong> temasını seçerek 
+                    <span className="text-green-600 font-bold"> Tek Seferlik Ücretsiz Premium Hakkınızı </span> 
+                    kullanmak üzeresiniz. Bu hakkı kullandıktan sonra diğer premium temalar kilitlenecektir.
+                </p>
+                <div className="flex gap-3">
+                    <button onClick={() => setThemeToUnlock(null)} className="flex-1 py-3 font-bold rounded-xl bg-gray-100 text-gray-700 hover:bg-gray-200 transition-colors">Vazgeç</button>
+                    <button onClick={confirmUnlockTheme} className="flex-1 py-3 font-bold rounded-xl bg-green-600 text-white hover:bg-green-700 transition-colors shadow-lg shadow-green-200">Onayla ve Seç</button>
+                </div>
+            </div>
+        </div>
+      )}
       <hr className="border-gray-200" />
 
       {/* 2. QR KOD & PAYLAŞIM */}

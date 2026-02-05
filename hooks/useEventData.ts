@@ -75,6 +75,7 @@ export function useEventData() {
         ownerId: user.uid, 
         tier: "free", 
         theme: "modern-indigo", 
+        unlockedPremiumThemeId: null,
         createdAt: serverTimestamp(), 
         expiresAt, 
         status: 'active', 
@@ -100,11 +101,24 @@ export function useEventData() {
     }
   };
 
-  const updateTheme = async (themeId: string) => {
+  const updateTheme = async (themeId: string, useFreePremiumChoice: boolean = false) => {
     if (!eventData?.id) return;
     try {
-      await updateDoc(doc(db, "events", eventData.id), { theme: themeId });
-      setEventData((prev: any) => ({ ...prev, theme: themeId }));
+      const updateData: any = { theme: themeId };
+      
+      // Eğer kullanıcı tek seferlik hakkını kullanıyorsa, bunu da veritabanına kaydet
+      if (useFreePremiumChoice) {
+          updateData.unlockedPremiumThemeId = themeId;
+      }
+
+      await updateDoc(doc(db, "events", eventData.id), updateData);
+      
+      setEventData((prev: any) => ({ 
+          ...prev, 
+          theme: themeId,
+          // State'i de güncelle ki UI anında değişsin
+          ...(useFreePremiumChoice ? { unlockedPremiumThemeId: themeId } : {})
+      }));
     } catch (error) {
       console.error(error);
       throw error;

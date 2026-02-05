@@ -87,19 +87,23 @@ const { fetchGuestHistory } = useGuestManager(eventData?.id); // Hook'tan fonksi
     }
   };
 
-  const onHandleThemeSelect = async (theme: any) => {
-    if (theme.isUltimate && eventData.tier !== 'ultimate') { 
+// dashboard/page.tsx içinde...
+
+  const onHandleThemeSelect = async (theme: any, useFreePremiumChoice: boolean = false) => {
+    if (theme.isUltimate && eventData.tier !== 'ultimate' && !useFreePremiumChoice && eventData.unlockedPremiumThemeId && eventData.unlockedPremiumThemeId !== theme.id) { 
         setShowUpgradeModal(true); return; 
     }
+    
     setIsUpdatingTheme(true);
     try {
-        await updateTheme(theme.id);
+        await updateTheme(theme.id, useFreePremiumChoice); 
     } catch (error) {
         alert("Tema değişemedi");
     } finally {
         setIsUpdatingTheme(false);
     }
-  };
+  }; 
+
 // 2. FONKSİYON EKLE
 const handleInspect = async (guest: any) => {
     setInspectingGuest(guest);
