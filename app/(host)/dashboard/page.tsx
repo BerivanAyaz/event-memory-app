@@ -40,7 +40,9 @@ const { fetchGuestHistory } = useGuestManager(eventData?.id); // Hook'tan fonksi
       guestCount, 
       guestMedias, 
       approveGuest, 
-      banGuest 
+      banGuest,
+      approveAllGuests, 
+      rejectAllGuests
   } = useGuestManager(eventData?.id);
 
   // --- UI STATE ---
@@ -240,6 +242,8 @@ const executeBanGuest = async () => {
                 handleApproveGuest={onHandleApproveGuest}
                 handleBanGuest={onHandleBanGuest}
                 onInspect={handleInspect}
+                handleApproveAll={() => approveAllGuests(pendingGuests)}
+                handleRejectAll={() => rejectAllGuests(pendingGuests)}
             />
         )}
 
@@ -452,7 +456,7 @@ const executeBanGuest = async () => {
             <div className="p-4 bg-white border-t flex gap-3">
                 <button onClick={() => { onHandleBanGuest(inspectingGuest); setInspectingGuest(null); }} className="flex-1 py-3 font-bold text-red-600 bg-red-50 hover:bg-red-100 rounded-xl transition-colors">Reddet & Engelle</button>
                 <button onClick={() => { onHandleApproveGuest(inspectingGuest); setInspectingGuest(null); }} className="flex-[2] py-3 font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl shadow-lg transition-colors flex items-center justify-center gap-2">
-                    <Check size={20} /> Tümünü Onayla
+                    <Check size={20} /> Katılımcıyı Onayla
                 </button>
             </div>
         </div>

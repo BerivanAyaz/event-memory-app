@@ -1,6 +1,6 @@
 "use client";
-import React from 'react';
-import { Check, Play, Image as ImageIcon, ThumbsUp, Ban, MessageSquare, Mic, FileText, Loader2, Eye} from 'lucide-react';
+import React, { useState } from 'react';
+import { Check, Play, Image as ImageIcon, ThumbsUp, Ban, MessageSquare, Mic, FileText, Loader2, Eye, CheckCheck, AlertTriangle, X} from 'lucide-react';
 
 interface GuestsTabProps {
   pendingGuests: any[];
@@ -11,20 +11,50 @@ interface GuestsTabProps {
   handleBanGuest: (guest: any) => void;
   bannedGuests: any[];
   handleUnbanGuest: (guestId: string) => void;
+  handleApproveAll: () => void; 
+  handleRejectAll: () => void;  
 }
 
 // HATA BURADAYDI 👇: Fonksiyon parametrelerinde 'onInspect' eksikti!
-export default function GuestsTab({ pendingGuests, approvedGuests, guestMedias, bannedGuests, handleUnbanGuest, onInspect, handleApproveGuest, handleBanGuest }: GuestsTabProps) {
+export default function GuestsTab({ pendingGuests, approvedGuests, guestMedias, bannedGuests, handleUnbanGuest, onInspect, handleApproveGuest, handleBanGuest, handleApproveAll, handleRejectAll }: GuestsTabProps) {
+  const [showApproveAllModal, setShowApproveAllModal] = useState(false);
+    const [showRejectAllModal, setShowRejectAllModal] = useState(false);
+
+    // 3. FONKSİYONLARI GÜNCELLE (Artık window.confirm yerine state açıyorlar)
+    const confirmApproveAll = () => setShowApproveAllModal(true);
+    const confirmRejectAll = () => setShowRejectAllModal(true);
+ 
   return (
     <div className="animate-in fade-in duration-300 space-y-10">
       
       {/* 1. ONAY BEKLEYENLER */}
       <div>
-        <h3 className="text-lg font-bold text-gray-800 mb-4 flex items-center gap-2">
-          <div className="w-2 h-2 bg-orange-500 rounded-full animate-pulse"></div>
-          Onay Bekleyenler ({pendingGuests.length})
-        </h3>
-        
+
+<div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-4">
+    {/* SOL TARAF: BAŞLIK */}
+    <h3 className="text-lg font-bold text-gray-800 flex items-center gap-2">
+        <div className="w-2 h-2 bg-orange-500 rounded-full animate-pulse"></div>
+        Onay Bekleyenler ({pendingGuests.length})
+    </h3>
+
+    {/* SAĞ TARAF: TOPLU İŞLEM BUTONLARI (Sadece 1'den fazla kişi varsa görünür) */}
+    {pendingGuests.length > 1 && (
+        <div className="flex items-center gap-2 animate-in slide-in-from-right-4 fade-in duration-500">
+            <button 
+                onClick={confirmRejectAll}
+                className="text-xs font-bold text-red-600 bg-red-50 hover:bg-red-100 border border-red-100 px-3 py-2 rounded-lg transition-colors flex items-center gap-1.5"
+            >
+                Tümünü Reddet
+            </button>
+            <button 
+                onClick={confirmApproveAll}
+                className="text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 shadow-md shadow-indigo-200 px-3 py-2 rounded-lg transition-all active:scale-95 flex items-center gap-1.5"
+            >
+                <CheckCheck size={14} /> Tümünü Onayla
+            </button>
+        </div>
+    )}
+</div> 
         {pendingGuests.length === 0 ? (
           <div className="bg-white p-12 rounded-xl border border-dashed border-gray-300 text-center text-gray-400">
             <div className="w-16 h-16 bg-gray-50 rounded-full flex items-center justify-center mx-auto mb-3">
@@ -132,6 +162,7 @@ export default function GuestsTab({ pendingGuests, approvedGuests, guestMedias, 
             })}
           </div>
         )}
+        
       </div>
 
       <hr className="border-gray-200" />
@@ -212,6 +243,89 @@ export default function GuestsTab({ pendingGuests, approvedGuests, guestMedias, 
             </div>
         </div>
       )}
+      {showApproveAllModal && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 animate-in fade-in duration-200">
+            {/* Arka Plan (Backdrop) */}
+            <div 
+                className="absolute inset-0 bg-slate-900/60 backdrop-blur-sm" 
+                onClick={() => setShowApproveAllModal(false)}
+            ></div>
+            
+            {/* Modal İçeriği */}
+            <div className="relative bg-white w-full max-w-sm rounded-2xl shadow-2xl overflow-hidden animate-in zoom-in-95 duration-300">
+                <div className="bg-indigo-600 p-6 text-center">
+                    <div className="w-16 h-16 bg-white/20 rounded-full flex items-center justify-center mx-auto mb-4 backdrop-blur-sm">
+                        <CheckCheck size={32} className="text-white" />
+                    </div>
+                    <h3 className="text-xl font-bold text-white">Toplu Onay</h3>
+                    <p className="text-indigo-100 text-sm mt-2">
+                        Listelenen <strong className="text-white">{pendingGuests.length} misafirin</strong> tümünü onaylamak ve içeriklerini yayınlamak üzeresiniz.
+                    </p>
+                </div>
+                <div className="p-6">
+                    <div className="flex gap-3">
+                        <button 
+                            onClick={() => setShowApproveAllModal(false)} 
+                            className="flex-1 py-3 font-bold rounded-xl bg-gray-100 text-gray-700 hover:bg-gray-200 transition-colors"
+                        >
+                            Vazgeç
+                        </button>
+                        <button 
+                            onClick={() => {
+                                handleApproveAll();
+                                setShowApproveAllModal(false);
+                            }} 
+                            className="flex-1 py-3 font-bold rounded-xl bg-indigo-600 text-white hover:bg-indigo-700 shadow-lg shadow-indigo-200 transition-colors"
+                        >
+                            Evet, Onayla
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+      )}
+
+      {/* --- MODAL: TÜMÜNÜ REDDET --- */}
+      {showRejectAllModal && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 animate-in fade-in duration-200">
+            <div 
+                className="absolute inset-0 bg-slate-900/60 backdrop-blur-sm" 
+                onClick={() => setShowRejectAllModal(false)}
+            ></div>
+            
+            <div className="relative bg-white w-full max-w-sm rounded-2xl shadow-2xl overflow-hidden animate-in zoom-in-95 duration-300">
+                <div className="bg-red-600 p-6 text-center">
+                    <div className="w-16 h-16 bg-white/20 rounded-full flex items-center justify-center mx-auto mb-4 backdrop-blur-sm">
+                        <AlertTriangle size={32} className="text-white" />
+                    </div>
+                    <h3 className="text-xl font-bold text-white">Dikkat: Toplu Red</h3>
+                    <p className="text-red-100 text-sm mt-2">
+                        <strong className="text-white">{pendingGuests.length} misafiri</strong> reddetmek ve engellemek üzeresiniz. 
+                    </p>
+                </div>
+                <div className="p-6">
+                    <div className="flex gap-3">
+                        <button 
+                            onClick={() => setShowRejectAllModal(false)} 
+                            className="flex-1 py-3 font-bold rounded-xl bg-gray-100 text-gray-700 hover:bg-gray-200 transition-colors"
+                        >
+                            İptal
+                        </button>
+                        <button 
+                            onClick={() => {
+                                handleRejectAll();
+                                setShowRejectAllModal(false);
+                            }} 
+                            className="flex-1 py-3 font-bold rounded-xl bg-red-600 text-white hover:bg-red-700 shadow-lg shadow-red-200 transition-colors"
+                        >
+                            Hepsini Reddet
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+      )}
     </div>
+    
   );
 }

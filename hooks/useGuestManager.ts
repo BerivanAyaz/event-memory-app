@@ -137,6 +137,77 @@ const unbanGuest = async (guestId: string) => {
           alert("İşlem sırasında hata oluştu.");
       }
   };
+const approveAllGuests = async (guests: any[]) => {
+      if (!guests || guests.length === 0) return;
+      
+      try {
+          const batch = writeBatch(db);
+          
+          // Not: Firebase batch limiti 500'dür. Çok fazla veri varsa chunks'a bölmek gerekir.
+          // Şimdilik standart kullanım için tek batch yeterli.
+          
+          for (const guest of guests) {
+              // 1. Misafiri Onayla & Bayrağı İndir
+              const guestRef = doc(db, "guests", guest.id);
+              batch.update(guestRef, { status: 'approved', hasPendingContent: false });
+
+              // 2. Medyaları (Foto/Video) Onayla
+              const qMedia = query(collection(db, "media"), where("deviceId", "==", guest.deviceId), where("isApproved", "==", false));
+              const mediaSnaps = await getDocs(qMedia);
+              mediaSnaps.forEach((doc) => {
+                  batch.update(doc.ref, { isApproved: true });
+              });
+
+              // 3. Mesajları (Defter) Onayla
+              const qMessages = query(collection(db, "messages"), where("deviceId", "==", guest.deviceId), where("isApproved", "==", false));
+              const messageSnaps = await getDocs(qMessages);
+              messageSnaps.forEach((doc) => {
+                  batch.update(doc.ref, { isApproved: true });
+              });
+          }
+
+          await batch.commit();
+      } catch (error) {
+          console.error("Toplu onay hatası:", error);
+          alert("Toplu işlem sırasında hata oluştu.");
+      }
+  };
+
+  // hooks/useGuestManager.ts içinde...
+
+  const rejectAllGuests = async (guests: any[]) => {
+      if (!guests || guests.length === 0) return;
+
+      try {
+          const batch = writeBatch(db);
+          
+          // forEach yerine for...of kullanıyoruz ki içerde await çalışabilsin
+          for (const guest of guests) {
+              
+              // 1. Misafiri Banla
+              const guestRef = doc(db, "guests", guest.id);
+              batch.update(guestRef, { status: 'banned' });
+
+              // 2. MİSAFİRİN YÜKLEDİĞİ MEDYALARI BUL VE SİL (EKLENDİ)
+              const qMedia = query(collection(db, "media"), where("deviceId", "==", guest.deviceId));
+              const mediaSnaps = await getDocs(qMedia);
+              mediaSnaps.forEach((doc) => {
+                  batch.delete(doc.ref); 
+              });
+
+              const qMessages = query(collection(db, "messages"), where("deviceId", "==", guest.deviceId));
+              const messageSnaps = await getDocs(qMessages);
+              messageSnaps.forEach((doc) => {
+                  batch.delete(doc.ref); 
+              });
+          }
+
+          await batch.commit();
+      } catch (error) {
+          console.error("Toplu red hatası:", error);
+          alert("İşlem başarısız.");
+      }
+  };
 
   return {
     pendingGuests,
@@ -147,6 +218,8 @@ const unbanGuest = async (guestId: string) => {
     unbanGuest, 
     fetchGuestHistory,
     approveGuest: handleApproveGuest, // DÜZELTİLDİ: Fonksiyonu dışarı aktarırken isimlendirme
-    banGuest: handleBanGuest
+    banGuest: handleBanGuest,
+    approveAllGuests,
+    rejectAllGuests
   };
 }
