@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef, use } from "react";
+import { useState, useEffect, useRef, use, useMemo } from "react";
 import { db, storage } from "@/lib/firebase"; 
 import { 
   collection, addDoc, deleteDoc, doc, getDoc, updateDoc, setDoc,
@@ -11,7 +11,7 @@ import { ref, uploadBytes, getDownloadURL, uploadBytesResumable } from "firebase
 import { 
   Loader2, Camera, Image as ImageIcon, Lock, Globe, 
   Trash2, User, X, AlertCircle, MessageSquare, 
-  Play, Ban
+  Play, Ban, Search
 } from "lucide-react";
 
 import { THEMES } from "@/lib/themes";
@@ -114,6 +114,12 @@ export default function EventPage({ params }: { params: Promise<{ id: string }> 
   const cardClass = isDarkMode ? 'bg-white/5 border border-white/10 text-white backdrop-blur-md shadow-xl' : 'bg-white/80 border border-white/40 text-gray-900 backdrop-blur-md shadow-sm';
   const inputClass = isDarkMode ? 'bg-black/20 border-white/10 text-white placeholder-white/30 focus:bg-black/40 focus:border-white/30' : 'bg-white/50 border-gray-200 text-gray-900 placeholder-gray-400 focus:bg-white focus:border-indigo-300';
 
+  //Filtre
+  const [selectedFilterGuest, setSelectedFilterGuest] = useState<string | null>(null); 
+
+  const [isSearchOpen, setIsSearchOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+  
   // --- USE EFFECTS ---
   useEffect(() => {
     const savedName = localStorage.getItem("guestName");
@@ -194,6 +200,56 @@ useEffect(() => {
   const handleDeleteRequest = (item: MediaItem) => setMediaToDelete(item);
   const confirmDeleteMessage = (msgId: string) => setMessageToDelete(msgId);
 
+  // --- 2. YARDIMCI FONKSİYONLAR ---
+  const mergeLists = (publicList: any[], myList: any[]) => {
+      const combined = [...publicList];
+      myList.forEach(item => {
+          if (!combined.find(i => i.id === item.id)) {
+              combined.push(item);
+          }
+      });
+      return combined.sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0));
+  };
+
+  // --- 3. USE MEMO HESAPLAMALARI (BURASI YUKARI TAŞINDI!) ---
+  // (Eski `const displayList = ...` satırlarını sildik)
+
+// A. Benzersiz Misafir Listesi (ARAMA FİLTRESİ DAHİL)
+  const uniqueGuests = useMemo(() => {
+    const allMedia = mergeLists(feedMedia, myMedia);
+    const guests: Record<string, number> = {};
+    
+    allMedia.forEach(item => {
+      if(item.guestName) {
+        guests[item.guestName] = (guests[item.guestName] || 0) + 1;
+      }
+    });
+
+    let list = Object.entries(guests)
+      .map(([name, count]) => ({ name, count }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+
+    // Eğer arama yapılıyorsa listeyi filtrele
+    if (searchQuery) {
+        list = list.filter(g => g.name.toLowerCase().includes(searchQuery.toLowerCase()));
+    }
+
+    return list;
+  }, [feedMedia, myMedia, searchQuery]); // searchQuery eklendi
+
+  // B. Görüntülenecek Liste (Filtreli)
+  const displayList = useMemo(() => {
+      let combined = mergeLists(feedMedia, myMedia);
+      if (selectedFilterGuest) {
+          combined = combined.filter(item => item.guestName === selectedFilterGuest);
+      }
+      return combined;
+  }, [feedMedia, myMedia, selectedFilterGuest]);
+
+  // C. Mesaj Listesi
+  const combinedMessages = useMemo(() => {
+      return mergeLists(messages, myMessages);
+  }, [messages, myMessages]);
 // --- MEDYA SİLME FONKSİYONU (LOGLU & STORAGE KORUMALI) ---
   const executeDeleteMedia = async () => {
     if (!mediaToDelete) {
@@ -433,38 +489,6 @@ const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     );
   }
   const isEventEnded = eventData?.status === 'ended' || (eventData?.expiresAt && new Date() > new Date(eventData.expiresAt.seconds * 1000));
-// LİSTE BİRLEŞTİRME MANTIĞI
-  const getCombinedList = (publicList: any[], myList: any[]) => {
-      const combined = [...publicList];
-      myList.forEach(item => {
-          if (!combined.find(i => i.id === item.id)) {
-              combined.push(item);
-          }
-      });
-      return combined.sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0));
-  };
-
-  const combinedMedia = getCombinedList(feedMedia, myMedia);
-
-  // --- 👆 BURAYA KADAR EKLE 👆 ---
-// --- SENIOR TOUCH: AKILLI LİSTE BİRLEŞTİRME ---
-  const mergeLists = (publicList: any[], myList: any[]) => {
-      const combined = [...publicList];
-      myList.forEach(item => {
-          // Eğer listede zaten yoksa (onaysızsa) ekle
-          if (!combined.find(i => i.id === item.id)) {
-              combined.push(item);
-          }
-      });
-      // Yeniden eskiye sırala
-      return combined.sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0));
-  };
-
-  // 1. Medyaları Birleştir
-  const displayList = mergeLists(feedMedia, myMedia); // displayList artık birleşik liste
-
-  // 2. Mesajları Birleştir
-  const combinedMessages = mergeLists(messages, myMessages); // combinedMessages artık birleşik liste
 
   return (
     <ThemeWrapper themeId={eventData?.theme}>
@@ -556,7 +580,94 @@ const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
                                 )}
                             </div>
                         )}
+{/* 👇 YENİ: MİSAFİR FİLTRELEME ÇUBUĞU 👇 */}
+     {/* 👇 YENİ: AKILLI FİLTRELEME ÇUBUĞU (SEARCH + SCROLL) 👇 */}
+                        {(uniqueGuests.length > 0 || searchQuery) && (
+                            <div className="mb-6 flex items-center gap-3">
+                                
+                                {/* Arama Butonu / Alanı */}
+                                <div className={`transition-all duration-300 ease-out overflow-hidden ${isSearchOpen ? 'w-full max-w-[200px]' : 'w-10'}`}>
+                                    {isSearchOpen ? (
+                                        <div className="relative h-10">
+                                            <input 
+                                                autoFocus
+                                                type="text" 
+                                                placeholder="İsim ara..." 
+                                                value={searchQuery}
+                                                onChange={(e) => setSearchQuery(e.target.value)}
+                                                className={`w-full h-full pl-9 pr-8 rounded-full text-xs font-bold outline-none border transition-colors ${isDarkMode ? 'bg-white/10 border-white/20 text-white placeholder-white/50' : 'bg-white border-gray-200 text-gray-900'}`}
+                                            />
+                                            <Search size={14} className="absolute left-3 top-3 opacity-50" />
+                                            <button onClick={() => { setIsSearchOpen(false); setSearchQuery(""); }} className="absolute right-2 top-2 p-1 hover:bg-black/10 rounded-full">
+                                                <X size={14} className="opacity-50" />
+                                            </button>
+                                        </div>
+                                    ) : (
+                                        <button 
+                                            onClick={() => setIsSearchOpen(true)}
+                                            className={`w-10 h-10 rounded-full flex items-center justify-center border shadow-sm transition-transform hover:scale-105 ${isDarkMode ? 'bg-white/10 border-white/20 text-white' : 'bg-white border-gray-200 text-gray-600'}`}
+                                        >
+                                            <Search size={18} />
+                                        </button>
+                                    )}
+                                </div>
 
+                                {/* Yatay Kaydırılabilir Liste */}
+                                <div className="flex-1 overflow-x-auto pb-2 -my-2 px-1 scrollbar-hide mask-fade-right">
+                                    <div className="flex gap-2">
+                                        {/* "Tümü" Butonu (Sadece arama yoksa göster) */}
+                                        {!searchQuery && (
+                                            <button
+                                                onClick={() => setSelectedFilterGuest(null)}
+                                                className={`
+                                                    whitespace-nowrap px-4 py-2.5 rounded-full text-xs font-bold transition-all border shrink-0
+                                                    ${!selectedFilterGuest 
+                                                        ? `bg-[${primaryColor}] text-white border-transparent shadow-md scale-105` 
+                                                        : `bg-white/10 text-current border-current/20 hover:bg-white/20`
+                                                    }
+                                                `}
+                                                style={{ 
+                                                    backgroundColor: !selectedFilterGuest ? primaryColor : undefined,
+                                                    color: !selectedFilterGuest ? 'white' : undefined
+                                                }}
+                                            >
+                                                Tümü
+                                            </button>
+                                        )}
+
+                                        {/* Misafir İsimleri */}
+                                        {uniqueGuests.map((guest) => (
+                                            <button
+                                                key={guest.name}
+                                                onClick={() => setSelectedFilterGuest(guest.name === selectedFilterGuest ? null : guest.name)}
+                                                className={`
+                                                    whitespace-nowrap px-4 py-2.5 rounded-full text-xs font-bold transition-all border flex items-center gap-1.5 shrink-0
+                                                    ${selectedFilterGuest === guest.name 
+                                                        ? `bg-[${primaryColor}] text-white border-transparent shadow-md scale-105` 
+                                                        : `bg-white/10 text-current border-current/20 hover:bg-white/20`
+                                                    }
+                                                `}
+                                                style={{ 
+                                                    backgroundColor: selectedFilterGuest === guest.name ? primaryColor : undefined,
+                                                    color: selectedFilterGuest === guest.name ? 'white' : undefined
+                                                }}
+                                            >
+                                                {guest.name}
+                                                <span className="opacity-60 text-[10px] bg-black/10 px-1.5 py-0.5 rounded-full ml-1">
+                                                    {guest.count}
+                                                </span>
+                                            </button>
+                                        ))}
+                                        
+                                        {/* Arama Sonucu Yoksa */}
+                                        {searchQuery && uniqueGuests.length === 0 && (
+                                            <span className="text-xs opacity-50 py-2 pl-2">Sonuç bulunamadı.</span>
+                                        )}
+                                    </div>
+                                </div>
+                            </div>
+                        )}
+                        {/* 👆 FİLTRELEME ÇUBUĞU BİTİŞ 👆 */}
                         {/* FOTOĞRAF IZGARASI */}
                         <motion.div className="columns-2 gap-3 space-y-3 pb-24">
                             <AnimatePresence mode="popLayout">
