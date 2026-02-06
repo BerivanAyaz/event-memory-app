@@ -1,6 +1,7 @@
 "use client";
 import React, { useState } from 'react';
-import { Camera, Users, MonitorPlay, Download, Loader2, Play, Lock, MessageSquare, Mic, Trash2, LayoutGrid, List, Crown } from 'lucide-react';
+import { Camera, Users, MonitorPlay, Download, Loader2, Play, Lock, MessageSquare, Mic, Trash2, LayoutGrid, List, Crown, Copy, Check, ExternalLink } from 'lucide-react';
+import QRCode from "react-qr-code";
 import LikeButton from "@/components/LikeButton"; // Yolun doğru olduğundan emin ol
 import AudioPlayer from "@/components/guest/AudioPlayer"; // Guest klasöründeki player'ı kullanabiliriz
 
@@ -13,9 +14,11 @@ interface OverviewTabProps {
   isDownloading: boolean;
   handleDownloadZip: () => void;
   setSelectedPhoto: (photo: any) => void;
+  handleCopyLink: () => void;
+  linkCopied: boolean;
 }
 
-export default function OverviewTab({ photos, messages, onDeleteMessage, guestCount, eventData, isDownloading, handleDownloadZip, setSelectedPhoto }: OverviewTabProps) {
+export default function OverviewTab({ photos, messages, onDeleteMessage, guestCount, eventData, isDownloading, handleDownloadZip, setSelectedPhoto, handleCopyLink, linkCopied }: OverviewTabProps) {
   
 // GÖRÜNÜM MODU STATE'İ
   const [viewMode, setViewMode] = useState<'gallery' | 'guestbook'>('gallery');
@@ -41,6 +44,7 @@ export default function OverviewTab({ photos, messages, onDeleteMessage, guestCo
       };
       
   return (
+    <>
     <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 animate-in fade-in duration-300 relative">
     
      {/* --- SOL KOLON (İSTATİSTİKLER) --- */}
@@ -66,39 +70,35 @@ export default function OverviewTab({ photos, messages, onDeleteMessage, guestCo
             </div>
           </div>
         </div>
+       <div className="bg-white p-5 rounded-xl border border-gray-200 shadow-sm space-y-4">
+            <h3 className="font-bold text-gray-800 text-sm">QR Kod & Davet</h3>
+            
+            <div className="flex justify-center bg-gray-50 p-4 rounded-xl border border-dashed border-gray-300">
+                <QRCode value={`https://memoria.app/e/${eventData.id}`} size={120} />
+            </div>
 
-        {/* Canlı Duvar Kartı */}
-        <div className="bg-gradient-to-br from-gray-900 to-gray-800 text-white p-6 rounded-xl shadow-lg relative overflow-hidden group">
-          <div className="relative z-10">
-            <h3 className="font-bold text-lg mb-1 flex items-center gap-2"><MonitorPlay size={20}/> Canlı Duvar</h3>
-            <p className="text-gray-400 text-xs mb-4">Etkinlik ekranında fotoğrafları yansıt.</p>
-            <button 
-              onClick={() => window.open(`/live/${eventData.id}`, '_blank')}
-              disabled={eventData.tier !== 'ultimate'} 
-              className={`w-full py-2.5 rounded-lg text-sm font-bold transition-all flex items-center justify-center gap-2 ${eventData.tier === 'ultimate' ? 'bg-white text-gray-900 hover:bg-gray-100' : 'bg-gray-700 text-gray-500 cursor-not-allowed'}`}
-            >
-              {eventData.tier === 'ultimate' ? <><Play size={16} fill="currentColor"/> Yayını Aç</> : <><Lock size={16}/> Yükselt</>}
-            </button>
-          </div>
-          <div className="absolute right-0 top-0 w-32 h-32 bg-indigo-500 rounded-full blur-[60px] opacity-20 group-hover:opacity-40 transition-opacity"></div>
+            <div className="space-y-2">
+                <div className="flex gap-2">
+                    <div className="flex-1 bg-gray-50 border border-gray-200 rounded-lg px-3 py-2 text-xs text-gray-600 truncate font-mono flex items-center">
+                        {typeof window !== 'undefined' ? window.location.origin : ''}/e/{eventData.id}
+                    </div>
+                    <button onClick={handleCopyLink} className="bg-indigo-600 text-white px-3 py-2 rounded-lg font-bold text-xs hover:bg-indigo-700 transition-colors flex items-center gap-1">
+                        {linkCopied ? <Check size={14} /> : <Copy size={14} />}
+                    </button>
+                </div>
+                
+                <button onClick={() => window.open(`/e/${eventData.id}`, '_blank')} className="w-full text-xs font-bold text-gray-600 bg-white border border-gray-200 px-3 py-2.5 rounded-lg hover:bg-gray-50 transition-colors flex items-center justify-center gap-2">
+                    <ExternalLink size={14}/> Misafir Sayfasını Aç
+                </button>
+            </div>
         </div>
+        {/* ----------------------------------------------------------------- */}
 
-        {/* İndirme Kartı */}
-        <div className="bg-white p-5 rounded-xl border border-gray-200 shadow-sm">
-          <h3 className="font-bold text-gray-800 mb-4 text-sm">Arşivi İndir</h3>
-           <button 
-            onClick={onDownloadClick} // YENİ FONKSİYON
-            disabled={isDownloading || photos.length === 0}
-            className="w-full flex items-center justify-center gap-2 bg-gray-50 hover:bg-gray-100 py-3 rounded-xl text-sm font-medium transition text-gray-700 border border-gray-200 disabled:opacity-50"
-          >
-            {isDownloading ? <Loader2 size={18} className="animate-spin" /> : <Download size={18} />}
-            {isDownloading ? "Paketleniyor..." : "Tümünü ZIP İndir"}
-          </button>
-        </div>
       </section>
 
       {/* --- SAĞ KOLON (İÇERİK ALANI) --- */}
-      <section className="lg:col-span-2">
+      <section className="lg:col-span-2 space-y-6">
+        
         <div className="bg-white rounded-xl border border-gray-200 shadow-sm min-h-[600px] flex flex-col">
           
           {/* HEADER & SWITCHER */}
@@ -226,8 +226,37 @@ export default function OverviewTab({ photos, messages, onDeleteMessage, guestCo
 
           </div>
         </div>
+            {/* İndirme Kartı */}
+        <div className="bg-white p-5 rounded-xl border border-gray-200 shadow-sm">
+          <h3 className="font-bold text-gray-800 mb-4 text-sm">Arşivi İndir</h3>
+           <button 
+            onClick={onDownloadClick} // YENİ FONKSİYON
+            disabled={isDownloading || photos.length === 0}
+            className="w-full flex items-center justify-center gap-2 bg-gray-50 hover:bg-gray-100 py-3 rounded-xl text-sm font-medium transition text-gray-700 border border-gray-200 disabled:opacity-50"
+          >
+            {isDownloading ? <Loader2 size={18} className="animate-spin" /> : <Download size={18} />}
+            {isDownloading ? "Paketleniyor..." : "Tümünü ZIP İndir"}
+          </button>
+        </div>
+        {/* Canlı Duvar Kartı */}
+        <div className="bg-gradient-to-br from-gray-900 to-gray-800 text-white p-6 rounded-xl shadow-lg relative overflow-hidden group">
+          <div className="relative z-10">
+            <h3 className="font-bold text-lg mb-1 flex items-center gap-2"><MonitorPlay size={20}/> Canlı Duvar</h3>
+            <p className="text-gray-400 text-xs mb-4">Etkinlik ekranında fotoğrafları yansıt.</p>
+            <button 
+              onClick={() => window.open(`/live/${eventData.id}`, '_blank')}
+              disabled={eventData.tier !== 'ultimate'} 
+              className={`w-full py-2.5 rounded-lg text-sm font-bold transition-all flex items-center justify-center gap-2 ${eventData.tier === 'ultimate' ? 'bg-white text-gray-900 hover:bg-gray-100' : 'bg-gray-700 text-gray-500 cursor-not-allowed'}`}
+            >
+              {eventData.tier === 'ultimate' ? <><Play size={16} fill="currentColor"/> Yayını Aç</> : <><Lock size={16}/> Yükselt</>}
+            </button>
+          </div>
+          <div className="absolute right-0 top-0 w-32 h-32 bg-indigo-500 rounded-full blur-[60px] opacity-20 group-hover:opacity-40 transition-opacity"></div>
+        </div>
       </section>
 
+    </div>
+    
       {/* --- MODALLAR --- */}
 
       {/* 1. PREMIUM UYARI MODALI */}
@@ -284,8 +313,6 @@ export default function OverviewTab({ photos, messages, onDeleteMessage, guestCo
                 </div>
             </div>
         </div>
-      )}
-
-    </div>
-  );
-}
+ )}
+    </>
+  );}

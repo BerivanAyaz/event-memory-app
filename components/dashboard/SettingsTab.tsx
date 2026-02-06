@@ -6,15 +6,12 @@ import {
   Download, Copy, ExternalLink, AlertTriangle, Power, Lock, Type, 
   Image as ImageIcon, Loader2, Users 
 } from 'lucide-react';
-import QRCode from "react-qr-code";
 import { THEMES } from "@/lib/themes";
 
 interface SettingsTabProps {
   eventData: any;
   isUpdatingTheme: boolean;
   handleThemeSelect: (theme: any, useFreePremiumChoice?: boolean) => void;
-  handleCopyLink: () => void;
-  linkCopied: boolean;
   setShowUpgradeModal: (show: boolean) => void;
   setShowEndEventModal: (show: boolean) => void;
   activeTabUpdater: (tab: any) => void;
@@ -25,8 +22,6 @@ export default function SettingsTab({
   eventData, 
   isUpdatingTheme, 
   handleThemeSelect, 
-  handleCopyLink, 
-  linkCopied, 
   setShowUpgradeModal, 
   setShowEndEventModal, 
   activeTabUpdater, 
@@ -162,39 +157,6 @@ export default function SettingsTab({
             </div>
         </div>
       )}
-      <hr className="border-gray-200" />
-
-      {/* 2. QR KOD & PAYLAŞIM */}
-      <section>
-         <div className="bg-white p-8 rounded-xl border border-gray-200 shadow-sm">
-            <h3 className="font-bold text-gray-800 mb-6 text-lg">QR Kod ve Bağlantı</h3>
-            <div className="flex flex-col md:flex-row items-center gap-8">
-                <div className="bg-gray-50 p-4 rounded-xl border border-dashed border-gray-300 shrink-0">
-                        <QRCode value={`https://memoria.app/e/${eventData.id}`} size={140} />
-                </div>
-                <div className="flex-1 w-full space-y-6">
-                    <div>
-                        <label className="text-xs text-gray-500 font-bold uppercase tracking-wider mb-2 block">Etkinlik Linki</label>
-                        <div className="flex gap-2">
-                            <div className="flex-1 bg-gray-50 border border-gray-200 rounded-lg px-4 py-3 text-sm text-gray-600 truncate font-mono">
-                                {`${typeof window !== 'undefined' ? window.location.origin : ''}/e/${eventData.id}`}
-                            </div>
-                            <button onClick={handleCopyLink} className="bg-indigo-600 text-white px-6 py-2 rounded-lg font-bold text-sm hover:bg-indigo-700 transition-colors flex items-center gap-2">
-                                {linkCopied ? <Check size={16} /> : <Copy size={16} />}
-                                {linkCopied ? "Kopyalandı" : "Kopyala"}
-                            </button>
-                        </div>
-                    </div>
-                    <div className="flex gap-3">
-                        <button className="text-sm font-medium text-gray-600 bg-white border border-gray-200 px-4 py-2 rounded-lg hover:bg-gray-50 transition-colors flex items-center gap-2"><Download size={16}/> PNG İndir</button>
-                        <button className="text-sm font-medium text-gray-600 bg-white border border-gray-200 px-4 py-2 rounded-lg hover:bg-gray-50 transition-colors flex items-center gap-2"><Download size={16}/> SVG İndir</button>
-                        <button onClick={() => window.open(`/e/${eventData.id}`, '_blank')} className="text-sm font-medium text-gray-600 bg-white border border-gray-200 px-4 py-2 rounded-lg hover:bg-gray-50 transition-colors flex items-center gap-2 ml-auto"><ExternalLink size={16}/> Sayfayı Aç</button>
-                    </div>
-                </div>
-            </div>
-        </div>
-      </section>
-
       <hr className="border-gray-200" />
 
       {/* 3. PLANLAR (TAM LİSTE GERİ EKLENDİ) */}

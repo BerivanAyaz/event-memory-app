@@ -229,6 +229,8 @@ const executeBanGuest = async () => {
                 isDownloading={isDownloading}
                 handleDownloadZip={handleDownloadZip}
                 setSelectedPhoto={setSelectedPhoto}
+                handleCopyLink={handleCopyLink}
+                linkCopied={linkCopied}
             />
         )}
 
@@ -252,8 +254,6 @@ const executeBanGuest = async () => {
                 eventData={eventData}
                 isUpdatingTheme={isUpdatingTheme}
                 handleThemeSelect={onHandleThemeSelect}
-                handleCopyLink={handleCopyLink}
-                linkCopied={linkCopied}
                 setShowUpgradeModal={setShowUpgradeModal}
                 setShowEndEventModal={setShowEndEventModal}
                 activeTabUpdater={setActiveTab}
