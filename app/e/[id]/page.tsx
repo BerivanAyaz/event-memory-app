@@ -194,13 +194,48 @@ useEffect(() => {
   const handleDeleteRequest = (item: MediaItem) => setMediaToDelete(item);
   const confirmDeleteMessage = (msgId: string) => setMessageToDelete(msgId);
 
+// --- MEDYA SİLME FONKSİYONU (LOGLU & STORAGE KORUMALI) ---
   const executeDeleteMedia = async () => {
-    if (!mediaToDelete) return;
+    if (!mediaToDelete) {
+        console.warn("⚠️ Silinecek medya state'i boş.");
+        return;
+    }
+
+    console.log("🚀 Silme işlemi başladı:", mediaToDelete.id);
+    console.log("👤 İşlemi yapan DeviceID:", deviceId);
+    console.log("📄 Medya Sahibi DeviceID:", mediaToDelete.deviceId);
+
+    // 1. Client Tarafı Güvenlik Kontrolü
+    if (mediaToDelete.deviceId !== deviceId) {
+        console.error("⛔ YETKİSİZ İŞLEM: Cihaz ID'leri eşleşmiyor.");
+        alert("Bu medyayı silme yetkiniz yok (ID Eşleşmedi).");
+        return;
+    }
+
     try {
-      await deleteDoc(doc(db, "media", mediaToDelete.id));
-      if (selectedMedia?.id === mediaToDelete.id) setSelectedMedia(null);
-      setMediaToDelete(null); 
-    } catch (error) { alert("Silinemedi."); }
+      // 2. Sadece Firestore Dokümanını Sil (Storage dosyası yedek için kalır)
+      const docRef = doc(db, "media", mediaToDelete.id);
+      
+      await deleteDoc(docRef);
+      console.log("✅ Firestore dokümanı başarıyla silindi.");
+
+      // 3. UI Güncelleme (Listeden anında düşmesi için)
+      // Snapshot listener zaten güncelleyecek ama UI'ı rahatlatmak için:
+      if (selectedMedia?.id === mediaToDelete.id) {
+          setSelectedMedia(null); // Lightbox'ı kapat
+      }
+      setMediaToDelete(null); // Modalı kapat
+
+    } catch (error: any) {
+      // 4. HATA YAKALAMA
+      console.error("❌ SİLME HATASI (FIREBASE):", error);
+      
+      if (error.code === 'permission-denied') {
+          alert("HATA: Firebase izin vermedi. (Kuralları kontrol et)");
+      } else {
+          alert(`Silinemedi: ${error.message}`);
+      }
+    }
   };
 
   const executeDeleteMessage = async () => {
@@ -736,15 +771,6 @@ const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
             </div>
         )}
 
-        {mediaToDelete && (
-            <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/80 backdrop-blur-md p-4">
-                <div className={`rounded-3xl p-8 max-w-sm w-full text-center shadow-2xl border ${isDarkMode ? 'bg-gray-900 border-white/10 text-white' : 'bg-white border-white text-gray-900'}`}>
-                    <h3 className="text-xl font-bold mb-2">Anıyı Sil?</h3>
-                    <div className="flex gap-3 mt-6"><button onClick={() => setMediaToDelete(null)} className="flex-1 py-3 font-bold rounded-2xl bg-gray-500/10">Vazgeç</button><button onClick={executeDeleteMessage} className="flex-1 py-3 bg-red-600 text-white font-bold rounded-2xl">Sil</button></div>
-                </div>
-            </div>
-        )}
-
         {/* LIGHTBOX */}
         <AnimatePresence>
         {selectedMedia && (
@@ -763,7 +789,37 @@ const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
             </motion.div>
         )}
         </AnimatePresence>
-
+    {mediaToDelete && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
+            <div className="absolute inset-0 bg-black/80 backdrop-blur-sm" onClick={() => setMediaToDelete(null)}></div>
+            <div className="relative bg-white w-full max-w-sm rounded-2xl shadow-2xl overflow-hidden animate-in zoom-in-95 duration-200">
+                <div className="p-6 text-center">
+                    <div className="w-16 h-16 bg-red-100 text-red-600 rounded-full flex items-center justify-center mx-auto mb-4">
+                        <Trash2 size={32} />
+                    </div>
+                    <h3 className="text-xl font-bold text-gray-900 mb-2">Anıyı Sil?</h3>
+                    <p className="text-sm text-gray-500 mb-6">
+                        Bu anı kalıcı olarak silinecektir.
+                        {/* <br/><span className="text-xs text-gray-400">(Yönetici yedeği saklı kalır)</span> */}
+                    </p>
+                    <div className="flex gap-3">
+                        <button 
+                            onClick={() => setMediaToDelete(null)} 
+                            className="flex-1 py-3 font-bold rounded-xl bg-gray-100 text-gray-700 hover:bg-gray-200 transition-colors"
+                        >
+                            Vazgeç
+                        </button>
+                        <button 
+                            onClick={executeDeleteMedia} 
+                            className="flex-1 py-3 bg-red-600 text-white font-bold rounded-xl hover:bg-red-700 transition-colors shadow-lg shadow-red-200"
+                        >
+                            Evet, Sil
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+      )}
       </div>
     </ThemeWrapper>
   );
