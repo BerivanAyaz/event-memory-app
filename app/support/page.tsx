@@ -122,7 +122,7 @@ export default function SupportPage() {
         </h1>
         
         <p className="text-lg text-gray-600 leading-relaxed">
-          Event Memory App, anıları ölümsüzleştirmek için yola çıktı. 
+          MemTropy, anıları ölümsüzleştirmek için yola çıktı. 
           Sıradaki hedefimiz: <strong>Yapay Zeka Destekli Video Klipler ve Yüz Tanıma. </strong> 
           Bu teknolojileri geliştirmemize katkıda bulunarak projenin bir parçası olabilirsiniz.
         </p>
@@ -224,7 +224,7 @@ export default function SupportPage() {
                 </div>
 
                 <p className="text-gray-600 max-w-md mx-auto leading-relaxed">
-                    Event Memory App projesinin geliştirilmesine ve yapay zeka teknolojilerinin entegrasyonuna sunduğunuz <strong className="text-gray-900">{selectedAmount}₺</strong> değerindeki katkıdan dolayı minnettarız.
+                    MemTropy projesinin geliştirilmesine ve yapay zeka teknolojilerinin entegrasyonuna sunduğunuz <strong className="text-gray-900">{selectedAmount}₺</strong> değerindeki katkıdan dolayı minnettarız.
                 </p>
 
                 <div className="mt-12 pt-8 border-t w-full flex justify-between items-end">
@@ -232,12 +232,12 @@ export default function SupportPage() {
                         {/* Logo Alanı */}
                         <div className="flex items-center gap-2 opacity-50">
                            <div className="w-8 h-8 bg-indigo-900 rounded-lg"></div>
-                           <span className="font-bold text-gray-400">EventMemory</span>
+                           <span className="font-bold text-gray-400">MemTropy</span>
                         </div>
                         <span className="text-[10px] text-gray-400 font-mono mt-1 block">ID: {Math.random().toString(36).substr(2, 9).toUpperCase()}</span>
                     </div>
                     <div className="text-right">
-                        <div className="font-dancing text-2xl text-gray-800" style={{ fontFamily: 'cursive' }}>Event Memory Team</div>
+                        <div className="font-dancing text-2xl text-gray-800" style={{ fontFamily: 'cursive' }}>MemTropy Team</div>
                         <div className="text-xs text-gray-400">{new Date().toLocaleDateString('tr-TR')}</div>
                     </div>
                 </div>

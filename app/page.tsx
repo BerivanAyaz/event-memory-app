@@ -52,7 +52,7 @@ export default function LandingPage() {
               <div className="w-10 h-10 bg-gradient-to-br from-indigo-600 to-purple-600 rounded-xl flex items-center justify-center text-white shadow-lg shadow-indigo-200">
                 <Camera size={24} />
               </div>
-              <span className="font-bold text-xl tracking-tight text-gray-900">EventMemory</span>
+              <span className="font-bold text-xl tracking-tight text-gray-900">MemTropy</span>
             </div>
 
             {/* Desktop Linkler (Sadece PC) */}
@@ -161,7 +161,7 @@ export default function LandingPage() {
       <section id="features" className="py-24 bg-gray-50">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="text-center mb-16">
-            <h2 className="text-3xl font-bold text-gray-900 mb-4">Neden Event Memory?</h2>
+            <h2 className="text-3xl font-bold text-gray-900 mb-4">Neden MemTropy?</h2>
             <p className="text-gray-500">Standart fotoğrafçılık deneyimini teknolojiyle birleştiriyoruz.</p>
           </div>
 
@@ -236,7 +236,7 @@ export default function LandingPage() {
             asıl samimi, komik ve doğal anların ise arkadaşların telefonlarında hapsolup WhatsApp gruplarında kaybolduğunu fark ettik.
           </p>
           <p className="text-lg text-gray-600 leading-loose">
-            <strong>Event Memory</strong>, işte bu "kaçırılan anlara" bir son vermek için doğdu. 
+            <strong>MemTropy</strong>, işte bu "kaçırılan anlara" bir son vermek için doğdu. 
             Biz bir yazılım ekibinden fazlasıyız; biz anıların dijital koruyucularıyız. 
             Amacımız, teknolojiyi kullanarak herkesi o gecenin fotoğrafçısı yapmak.
           </p>
@@ -280,10 +280,10 @@ export default function LandingPage() {
           </p>
           
           <a 
-            href="mailto:eventmemoryapp@gmail.com" 
+            href="mailto:memtropyapp@gmail.com" 
             className="inline-flex items-center gap-3 bg-indigo-600 hover:bg-indigo-700 text-white px-8 py-5 rounded-2xl font-bold text-xl transition-all hover:scale-105"
           >
-            <Mail size={24} /> eventmemoryapp@gmail.com
+            <Mail size={24} /> memtropyapp@gmail.com
           </a>
           
           <p className="mt-8 text-sm text-gray-500">
@@ -300,7 +300,7 @@ export default function LandingPage() {
             <div className="w-8 h-8 bg-white/10 rounded-lg flex items-center justify-center text-white">
               <Camera size={16} />
             </div>
-            <span className="font-bold text-white">EventMemory</span>
+            <span className="font-bold text-white">MemTropy</span>
           </div>
 
           <div className="text-sm flex gap-6">
