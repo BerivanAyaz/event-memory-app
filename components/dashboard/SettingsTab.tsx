@@ -6,6 +6,7 @@ import {
   Download, Copy, ExternalLink, AlertTriangle, Power, Lock, Type, 
   Image as ImageIcon, Loader2, Users 
 } from 'lucide-react';
+import Image from "next/image";
 import { THEMES } from "@/lib/themes";
 
 interface SettingsTabProps {
@@ -111,8 +112,14 @@ export default function SettingsTab({
                     )}
 
                     <div className="h-40 relative overflow-hidden">
-                        <img src={theme.previewImage} alt={theme.name} className={`w-full h-full object-cover transition-transform duration-700 group-hover:scale-110 ${isLocked ? 'grayscale-[0.5]' : ''}`} />
-                        <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/20 to-transparent"></div>
+                    <Image
+                        src={theme.previewImage}
+                        alt={theme.name}
+                        fill 
+                        sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw" 
+                        className={`object-cover transition-transform duration-700 group-hover:scale-110 ${isLocked ? 'grayscale-[0.5]' : ''}`}
+                        loading="lazy" 
+                    />                        <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/20 to-transparent"></div>
                         {isSelected && <div className="absolute top-4 right-4 bg-white text-indigo-600 rounded-full p-2 shadow-lg animate-bounce z-20"><Check size={20} strokeWidth={4} /></div>}
                         <div className="absolute bottom-4 left-4 z-20"><span className="bg-white/20 backdrop-blur-md text-white text-[10px] font-bold px-2 py-1 rounded border border-white/30 flex items-center gap-1">{theme.icon ? <theme.icon size={12} /> : <ImageIcon size={12} />} {theme.category}</span></div>
                         {isLocked && <div className="absolute inset-0 bg-black/40 flex items-center justify-center backdrop-blur-[1px] z-30 transition-opacity group-hover:bg-black/50"><Lock className="text-white drop-shadow-md" size={32} /></div>}
