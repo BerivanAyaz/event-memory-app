@@ -16,50 +16,87 @@ export function useEventData() {
   const [messages, setMessages] = useState<any[]>([]); // <--- YENİ: Mesajlar State
   const [loading, setLoading] = useState(true);
 
-  // 1. Kullanıcı ve Etkinlik Verisini Çek
+// -----------------------------------------------------------------------
+  // 1. ADIM: AUTH DİNLEYİCİSİ (Sadece Kullanıcıyı Takip Et)
+  // -----------------------------------------------------------------------
   useEffect(() => {
-    const unsubscribeAuth = onAuthStateChanged(auth, async (currentUser) => {
-      if (currentUser) {
-        setUser(currentUser);
-        const q = query(collection(db, "events"), where("ownerId", "==", currentUser.uid));
-        
-        try {
-          const querySnapshot = await getDocs(q);
-          if (!querySnapshot.empty) {
-            const docData = querySnapshot.docs[0].data();
-            const eventId = querySnapshot.docs[0].id;
-            setEventData({ id: eventId, ...docData });
-
-            // Medyaları Dinle (Real-time)
-            const mediaQuery = query(
-              collection(db, "media"), 
-              where("eventId", "==", eventId), 
-              orderBy("createdAt", "desc")
-            );
-            
-            
-            onSnapshot(mediaQuery, (snapshot) => {
-              setPhotos(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })));
-            });
-            // 2. Mesajları Dinle (YENİ KISIM) 👇
-            const messageQuery = query(
-                collection(db, "messages"),
-                where("eventId", "==", eventId),
-                orderBy("createdAt", "desc")
-            );
-            onSnapshot(messageQuery, (snapshot) => {
-                setMessages(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })));
-            });
-          }
-        } catch (error) {
-          console.error("Veri hatası:", error);
-        }
+    const unsubscribeAuth = onAuthStateChanged(auth, (currentUser) => {
+      setUser(currentUser);
+      if (!currentUser) {
+        setLoading(false);
+        setEventData(null); // Kullanıcı çıkarsa veriyi temizle
       }
+    });
+    return () => unsubscribeAuth(); // Temizlik
+  }, []);
+
+  // -----------------------------------------------------------------------
+  // 2. ADIM: ETKİNLİK DİNLEYİCİSİ (Kullanıcı Varsa Etkinliği Canlı Dinle)
+  // -----------------------------------------------------------------------
+  useEffect(() => {
+    if (!user) return; // Kullanıcı yoksa çalışma
+
+    // Etkinlikleri 'ownerId'ye göre sorgula
+    const q = query(collection(db, "events"), where("ownerId", "==", user.uid));
+
+    // CANLI DİNLEME (onSnapshot)
+    const unsubscribeEvent = onSnapshot(q, (snapshot) => {
+      if (!snapshot.empty) {
+        const docData = snapshot.docs[0].data();
+        const eventId = snapshot.docs[0].id;
+        // Etkinlik verisi değişirse (örn: tema değişti) anında güncellenir
+        setEventData({ id: eventId, ...docData });
+      } else {
+        setEventData(null);
+      }
+      setLoading(false); // İlk veri geldi, yükleniyor'u kapat
+    }, (error) => {
+      console.error("Etkinlik verisi alınamadı:", error);
       setLoading(false);
     });
 
-    return () => unsubscribeAuth();
-  }, []);
+    return () => unsubscribeEvent(); // Component kapanırsa dinlemeyi durdur
+  }, [user]); // Sadece 'user' değişirse çalışır
+
+  // -----------------------------------------------------------------------
+  // 3. ADIM: İÇERİK DİNLEYİCİLERİ (Etkinlik Varsa Medya/Mesaj Dinle)
+  // -----------------------------------------------------------------------
+  useEffect(() => {
+    if (!eventData?.id) return; // Etkinlik ID'si yoksa çalışma
+
+    // A) FOTOĞRAFLARI DİNLE
+    const mediaQuery = query(
+      collection(db, "media"), 
+      where("eventId", "==", eventData.id), 
+      orderBy("createdAt", "desc")
+    );
+    
+    const unsubscribeMedia = onSnapshot(mediaQuery, (snapshot) => {
+      const livePhotos = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+      setPhotos(livePhotos);
+    });
+
+    // B) MESAJLARI DİNLE
+    // Not: Koleksiyon adın 'messages' ise bunu kullan. Eğer 'guestbook' ise değiştir.
+    const messageQuery = query(
+        collection(db, "messages"),
+        where("eventId", "==", eventData.id),
+        orderBy("createdAt", "desc")
+    );
+
+    const unsubscribeMessages = onSnapshot(messageQuery, (snapshot) => {
+        const liveMessages = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+        setMessages(liveMessages);
+    });
+
+    // TEMİZLİK (Çok Önemli Senior Kuralı!)
+    // Sayfadan çıkılınca iki dinleyiciyi de kapatırız.
+    return () => {
+      unsubscribeMedia();
+      unsubscribeMessages();
+    };
+
+  }, [eventData?.id]); // Sadece 'eventId' değişirse çalışır
 
   // --- ACTIONS (Mantık Burada) ---
 
