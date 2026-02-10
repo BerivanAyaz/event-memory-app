@@ -9,13 +9,13 @@ import {
   serverTimestamp, onSnapshot, orderBy, doc, updateDoc, deleteDoc
 } from "firebase/firestore";
 
-export function useEventData() {
+
+export function useEventData(eventId?: string) {
   const [user, setUser] = useState<any>(null);
   const [eventData, setEventData] = useState<any>(null);
   const [photos, setPhotos] = useState<any[]>([]);
-  const [messages, setMessages] = useState<any[]>([]); // <--- YENİ: Mesajlar State
+  const [messages, setMessages] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
-
 // -----------------------------------------------------------------------
   // 1. ADIM: AUTH DİNLEYİCİSİ (Sadece Kullanıcıyı Takip Et)
   // -----------------------------------------------------------------------
@@ -30,107 +30,73 @@ export function useEventData() {
     return () => unsubscribeAuth(); // Temizlik
   }, []);
 
-  // -----------------------------------------------------------------------
-  // 2. ADIM: ETKİNLİK DİNLEYİCİSİ (Kullanıcı Varsa Etkinliği Canlı Dinle)
-  // -----------------------------------------------------------------------
+  // 2. ADIM: ETKİNLİK DİNLEYİCİSİ (REVİZE EDİLDİ)
+  // Artık rastgele bir etkinlik aramıyor, sadece parametre olarak gelen 'eventId'yi dinliyor.
   useEffect(() => {
-    if (!user) return; // Kullanıcı yoksa çalışma
+    if (!user || !eventId) {
+        // Kullanıcı var ama ID yoksa (Lobi sayfası durumu), yüklemeyi bitir.
+        if(user && !eventId) setLoading(false);
+        return;
+    }
 
-    // Etkinlikleri 'ownerId'ye göre sorgula
-    const q = query(collection(db, "events"), where("ownerId", "==", user.uid));
+    setLoading(true);
 
-    // CANLI DİNLEME (onSnapshot)
-    const unsubscribeEvent = onSnapshot(q, (snapshot) => {
-      if (!snapshot.empty) {
-        const docData = snapshot.docs[0].data();
-        const eventId = snapshot.docs[0].id;
-        // Etkinlik verisi değişirse (örn: tema değişti) anında güncellenir
-        setEventData({ id: eventId, ...docData });
+    // Belirli dokümanı dinle (Single Document Listener)
+    const eventRef = doc(db, "events", eventId);
+    const unsubscribeEvent = onSnapshot(eventRef, (docSnap) => {
+      if (docSnap.exists()) {
+        setEventData({ id: docSnap.id, ...docSnap.data() });
       } else {
-        setEventData(null);
+        setEventData(null); // Etkinlik silinmiş veya yok
       }
-      setLoading(false); // İlk veri geldi, yükleniyor'u kapat
+      setLoading(false);
     }, (error) => {
-      console.error("Etkinlik verisi alınamadı:", error);
+      console.error("Etkinlik verisi hatası:", error);
       setLoading(false);
     });
 
-    return () => unsubscribeEvent(); // Component kapanırsa dinlemeyi durdur
-  }, [user]); // Sadece 'user' değişirse çalışır
+    return () => unsubscribeEvent();
+  }, [user, eventId]);
 
-  // -----------------------------------------------------------------------
-  // 3. ADIM: İÇERİK DİNLEYİCİLERİ (Etkinlik Varsa Medya/Mesaj Dinle)
-  // -----------------------------------------------------------------------
+ // 3. ADIM: İÇERİK DİNLEYİCİLERİ (REVİZE EDİLDİ)
   useEffect(() => {
-    if (!eventData?.id) return; // Etkinlik ID'si yoksa çalışma
+    if (!eventId) return; // Event ID yoksa içerik arama
 
     // A) FOTOĞRAFLARI DİNLE
     const mediaQuery = query(
       collection(db, "media"), 
-      where("eventId", "==", eventData.id), 
+      where("eventId", "==", eventId), 
       orderBy("createdAt", "desc")
     );
-    
     const unsubscribeMedia = onSnapshot(mediaQuery, (snapshot) => {
-      const livePhotos = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-      setPhotos(livePhotos);
+      setPhotos(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })));
     });
 
     // B) MESAJLARI DİNLE
-    // Not: Koleksiyon adın 'messages' ise bunu kullan. Eğer 'guestbook' ise değiştir.
     const messageQuery = query(
         collection(db, "messages"),
-        where("eventId", "==", eventData.id),
+        where("eventId", "==", eventId),
         orderBy("createdAt", "desc")
     );
-
     const unsubscribeMessages = onSnapshot(messageQuery, (snapshot) => {
-        const liveMessages = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-        setMessages(liveMessages);
+        setMessages(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })));
     });
 
-    // TEMİZLİK (Çok Önemli Senior Kuralı!)
-    // Sayfadan çıkılınca iki dinleyiciyi de kapatırız.
     return () => {
       unsubscribeMedia();
       unsubscribeMessages();
     };
 
-  }, [eventData?.id]); // Sadece 'eventId' değişirse çalışır
-
+  }, [eventId]);
   // --- ACTIONS (Mantık Burada) ---
 
-  const createEvent = async (eventName: string, eventType: string) => {
-    if (!user) return;
-    try {
-      const expiresAt = new Date(); 
-      expiresAt.setDate(expiresAt.getDate() + 30);
-      
-      const newEvent = { 
-        eventName, 
-        eventType, 
-        ownerId: user.uid, 
-        tier: "free", 
-        theme: "modern-indigo", 
-        unlockedPremiumThemeId: null,
-        createdAt: serverTimestamp(), 
-        expiresAt, 
-        status: 'active', 
-        slug: eventName.toLowerCase().replace(/ /g, "-").replace(/[^\w-]+/g, "") 
-      };
-      
-      const docRef = await addDoc(collection(db, "events"), newEvent);
-      setEventData({ id: docRef.id, ...newEvent });
-    } catch (error) {
-      console.error(error);
-      throw error;
-    }
-  };
 
-  const endEvent = async () => {
-    if (!eventData?.id) return;
+const endEvent = async () => {
+    if (!eventId) return;
     try {
-      await updateDoc(doc(db, "events", eventData.id), { status: 'ended' });
+      await updateDoc(doc(db, "events", eventId), { status: 'ended' });
+      
+      // SENİN İSTEDİĞİN GİBİ: Anında state güncellemesi (Optimistic UI)
       setEventData((prev: any) => ({ ...prev, status: 'ended' }));
     } catch (error) {
       console.error(error);
@@ -175,8 +141,7 @@ export function useEventData() {
     eventData, 
     photos, 
     messages, 
-    loading, 
-    createEvent, 
+    loading,
     endEvent, 
     updateTheme,
     deleteMessage
