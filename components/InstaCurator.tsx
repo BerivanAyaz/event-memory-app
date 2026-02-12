@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { motion, useAnimation, useMotionValue, PanInfo, AnimatePresence } from "framer-motion";
-import { RefreshCw, Check, Download, Wand2, Lock, Hand, CreditCard, X, Trash2, RotateCcw, AlertTriangle } from "lucide-react";
+import { RefreshCw, Check, Download, Wand2, Lock, Hand, CreditCard, X, Trash2, RotateCcw, AlertTriangle, Camera } from "lucide-react";
 import confetti from "canvas-confetti";
 
 interface MediaItem {
@@ -27,7 +27,8 @@ export default function InstaCurator({ mediaList, primaryColor, isDarkMode }: In
   
   const [isSpinning, setIsSpinning] = useState(false);
   const [showPaymentModal, setShowPaymentModal] = useState(false);
-  const [showResetModal, setShowResetModal] = useState(false); // <--- YENİ STATE
+  const [showResetModal, setShowResetModal] = useState(false); 
+  const [showWarningModal, setShowWarningModal] = useState(false);
   const [isInitialized, setIsInitialized] = useState(false); 
 
   // --- ANIMATION CONTROLS ---
@@ -99,9 +100,9 @@ export default function InstaCurator({ mediaList, primaryColor, isDarkMode }: In
   const handleDragEnd = (event: any, info: PanInfo) => {
     const imageCount = mediaList.filter(m => m.type === 'image').length;
     if (imageCount < 10) {
-        alert("Çarkı çevirmek için en az 10 fotoğraf yüklenmiş olmalı! 📸");
-        return;
-    }
+    setShowWarningModal(true);
+    return;
+}
 
     const velocity = info.velocity.x;
     if (Math.abs(velocity) > 100) {
@@ -337,7 +338,38 @@ export default function InstaCurator({ mediaList, primaryColor, isDarkMode }: In
                 </motion.div>
             )}
         </AnimatePresence>
-
+        
+{/* --- YENİ: YETERSİZ FOTOĞRAF UYARI MODALI --- */}
+        <AnimatePresence>
+            {showWarningModal && (
+                <motion.div 
+                    initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+                    className="fixed inset-0 z-[110] flex items-center justify-center bg-black/80 backdrop-blur-sm p-6"
+                    onClick={() => setShowWarningModal(false)} // Arka plana basınca kapat
+                >
+                    <motion.div 
+                        initial={{ scale: 0.9, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.9, opacity: 0 }}
+                        className={`w-full max-w-xs rounded-[2rem] p-6 shadow-2xl text-center border ${isDarkMode ? 'bg-[#1a1a1a] text-white border-white/10' : 'bg-white text-gray-900 border-gray-100'}`}
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        <div className="w-16 h-16 mx-auto bg-orange-100 text-orange-500 rounded-full flex items-center justify-center mb-4">
+                            <Camera size={32} />
+                        </div>
+                        <h3 className="text-xl font-bold mb-2">Henüz Hazır Değil</h3>
+                        <p className="text-sm opacity-60 mb-6 leading-relaxed">
+                            InstaCurator'ın en iyi seçkiyi yapabilmesi için albümde en az <strong>10 fotoğraf</strong> olması gerekiyor. 📸
+                        </p>
+                        <button 
+                            onClick={() => setShowWarningModal(false)}
+                            className="w-full py-3.5 font-bold rounded-2xl text-white shadow-lg hover:scale-105 transition-transform active:scale-95"
+                            style={{ backgroundColor: primaryColor }}
+                        >
+                            Tamam, Anladım
+                        </button>
+                    </motion.div>
+                </motion.div>
+            )}
+        </AnimatePresence>
         {/* ÖDEME MODALI (PAYMENT MODAL) */}
         <AnimatePresence>
             {showPaymentModal && (

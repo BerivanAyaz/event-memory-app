@@ -24,7 +24,7 @@ import LikeButton from "@/components/LikeButton";
 // --- YENİ BİLEŞENLER ---
 import AudioPlayer from "@/components/guest/AudioPlayer";
 import GuestbookInput from "@/components/guest/GuestbookInput";
-import GuestLogin from "@/components/guest/GuestLogin"; // <--- YENİ EKLENDİ
+import GuestLogin from "@/components/guest/GuestLogin"; 
 
 // =================================================================================================
 // 1. TİP TANIMLAMALARI VE YARDIMCI FONKSİYONLAR
