@@ -151,8 +151,8 @@ export default function InstaCurator({ mediaList, primaryColor, isDarkMode }: In
   };
 
   const handlePaymentProcess = () => {
-      alert("Ödeme sistemine yönlendiriliyor... (Demo: İndirme başladı)");
-      downloadCurated();
+      //alert("Ödeme sistemine yönlendiriliyor... (Demo: İndirme başladı)");
+     // downloadCurated();
       setShowPaymentModal(false);
   };
 
