@@ -365,6 +365,8 @@ useEffect(() => {
     } 
   };
 
+// app/e/[id]/page.tsx içindeki handleFileUpload fonksiyonu
+
 const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     if (isEventEnded) {
         setErrorMessage("Etkinlik sonlandırıldığı için yeni medya yüklenemez.");
@@ -372,9 +374,10 @@ const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
         return;
     }
     if (!e.target.files || e.target.files.length === 0) return;
+    
     const files = Array.from(e.target.files);
     
-    // Kota kontrolü (Aynı)
+    // Kota kontrolü
     if (eventData?.tier === 'free' && (totalMediaCount + files.length) > 500) {
         setErrorMessage("Ücretsiz plan limiti (500 adet) doldu!");
         if (fileInputRef.current) fileInputRef.current.value = "";
@@ -383,48 +386,48 @@ const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
 
     const maxVideoSize = eventData?.tier === 'free' ? 100 * 1024 * 1024 : 500 * 1024 * 1024;
     setIsUploading(true);
-    
+    let errorLog: string[] = [];
+
     for (let i = 0; i < files.length; i++) {
         let file = files[i]; 
-        let thumbnailUrl = null; // Video kapak resmi için değişken
+        let thumbnailUrl: string | null = null;
 
-        // --- A. VİDEO İŞLEME ---
-        if (file.type.startsWith('video/')) {
-            // Boyut kontrolü
-            if (file.size > maxVideoSize) { 
-                setErrorMessage(`${file.name} çok büyük!`); continue; 
-            }
-            // Free paket süre kontrolü
-            if (eventData?.tier === 'free') {
-                try {
-                    const duration = await getVideoDuration(file);
-                    if (duration > 30) { setErrorMessage(`Video çok uzun: ${file.name} (Max: 30 sn)`); continue; }
-                } catch (err) { console.error("Süre okunamadı", err); }
-            }
-
-            // 🌟 SİHİRLİ DOKUNUŞ: KAPAK RESMİ OLUŞTURMA 🌟
-            setCurrentFileName(`Kapak resmi hazırlanıyor: ${file.name}...`);
-            try {
-                const thumbFile = await generateVideoThumbnail(file);
-                // Kapak resmini yükle
-                const thumbRef = ref(storage, `uploads/${eventId}/${deviceId}/thumb_${Date.now()}.jpg`);
-                const thumbSnap = await uploadBytes(thumbRef, thumbFile);
-                thumbnailUrl = await getDownloadURL(thumbSnap.ref);
-            } catch (err) {
-                console.error("Thumbnail oluşturulamadı, varsayılan ikon kullanılacak.", err);
-            }
-        } 
-        // --- B. RESİM İŞLEME ---
-        else if (file.type.startsWith('image/')) {
-            setCurrentFileName(`Sıkıştırılıyor: ${file.name}...`);
-            file = await compressImage(file); 
-        }
-
-        // --- C. ANA DOSYA YÜKLEME ---
-        setCurrentFileName(`Yükleniyor (${i+1}/${files.length}): ${file.name}`);
-        setUploadProgress(0); 
-        
         try {
+            // --- A. VİDEO İŞLEME ---
+            if (file.type.startsWith('video/')) {
+                if (file.size > maxVideoSize) { 
+                    errorLog.push(`${file.name}: Boyut çok büyük.`); continue; 
+                }
+                
+                // Süre kontrolü (Hata verirse yutuyoruz, iOS bazen okuyamaz)
+                if (eventData?.tier === 'free') {
+                    try {
+                        const duration = await getVideoDuration(file);
+                        if (duration > 30) { errorLog.push(`${file.name}: Süre çok uzun.`); continue; }
+                    } catch (err) {}
+                }
+
+                // 🌟 THUMBNAIL OLUŞTURMA VE YÜKLEME 🌟
+                setCurrentFileName(`Kapak resmi hazırlanıyor: ${file.name}...`);
+                const thumbFile = await generateVideoThumbnail(file);
+
+                if (thumbFile) {
+                    // Thumbnail'i Storage'a yükle (Video ile aynı klasöre ama farklı isimle)
+                    const thumbRef = ref(storage, `uploads/${eventId}/${deviceId}/thumb_${Date.now()}.jpg`);
+                    const thumbSnap = await uploadBytes(thumbRef, thumbFile);
+                    thumbnailUrl = await getDownloadURL(thumbSnap.ref);
+                }
+            } 
+            // --- B. RESİM İŞLEME ---
+            else if (file.type.startsWith('image/')) {
+                setCurrentFileName(`Sıkıştırılıyor: ${file.name}...`);
+                try { file = await compressImage(file); } catch (err) {}
+            }
+
+            // --- C. DOSYA YÜKLEME ---
+            setCurrentFileName(`Yükleniyor (${i+1}/${files.length}): ${file.name}`);
+            setUploadProgress(0); 
+            
             const storageRef = ref(storage, `uploads/${eventId}/${deviceId}/${Date.now()}-${file.name}`);
             const uploadTask = uploadBytesResumable(storageRef, file);
             
@@ -435,41 +438,46 @@ const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
                     async () => {
                         const downloadURL = await getDownloadURL(uploadTask.snapshot.ref);
                         const isAutoApproved = guestStatus === 'approved';
-                        // Veritabanına Yazarken 'thumbnailUrl' alanını da ekliyoruz!
+                        
                         await addDoc(collection(db, "media"), {
                             eventId, guestName, deviceId, 
                             type: file.type.startsWith("video/") ? "video" : "image",
                             url: downloadURL,
-                            thumbnailUrl: thumbnailUrl, // <--- BURASI YENİ
+                            thumbnailUrl: thumbnailUrl, // 🔥 BURAYA DİKKAT: Elde ettiğimiz URL'i yazıyoruz
                             isPublic: isUploadPublic, 
-                            isApproved: isAutoApproved, // <--- DİNAMİK ONAY
+                            isApproved: isAutoApproved,
                             createdAt: serverTimestamp(), 
                             likeCount: 0, likes: [], 
                             storagePath: uploadTask.snapshot.ref.fullPath
                         });
-                        // YENİ: GATEKEEPER TETİKLEYİCİSİ
-                        // Misafir yükleme yaptığı an "hasUploaded: true" işaretlenir ve Dashboard'a düşer.
-                      await setDoc(doc(db, "guests", deviceId), {
-                        deviceId,
-                        eventId,
-                        guestName,
-                        hasUploaded: true,
-                        lastUploadAt: serverTimestamp(),
-                        
-                        // 👇 YENİ MANTIK BURADA 👇
-                        // "Eğer misafirin mevcut statüsü 'approved' DEĞİLSE, status'ü 'pending' yap."
-                        // "Eğer 'approved' ise, bu satırı hiç koyma (mevcut durumu koru)."
-                        ...(guestStatus !== 'approved' ? { status: 'pending' } : {})
-                        
-                    }, { merge: true });
+
+                        // Gatekeeper Tetikleyici
+                        await setDoc(doc(db, "guests", deviceId), {
+                            deviceId, eventId, guestName,
+                            hasUploaded: true,
+                            lastUploadAt: serverTimestamp(),
+                            ...(guestStatus !== 'approved' ? { status: 'pending' } : {}) 
+                        }, { merge: true });
+
                         resolve();
                     }
                 );
             });
-        } catch (error) { setErrorMessage("Yükleme hatası."); }
+
+        } catch (error: any) {
+            console.error("Hata:", error);
+            errorLog.push(`${file.name} yüklenemedi.`);
+        }
     }
-    setIsUploading(false); setUploadProgress(0); setCurrentFileName(""); setActiveTab("feed"); if (fileInputRef.current) fileInputRef.current.value = "";
-  };
+
+    setIsUploading(false); 
+    setUploadProgress(0); 
+    setCurrentFileName(""); 
+    if (errorLog.length > 0) setErrorMessage(errorLog.join("\n"));
+    else setActiveTab("feed");
+    
+    if (fileInputRef.current) fileInputRef.current.value = "";
+};
 
   if (!isLoaded || isEventLoading) return <div className="h-screen flex items-center justify-center bg-gray-50"><Loader2 className="animate-spin text-indigo-600" size={32} /></div>;
   if (isBanned) {

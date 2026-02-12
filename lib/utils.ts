@@ -22,88 +22,121 @@ export const getThumbnailUrl = (url: string | undefined) => {
   // Storage kuralların "allow read: if true" olduğu için token'a gerek yok.
   return newBaseUrl;
 };
+
 /**
- * Videodan BELLEK DOSTU (iOS Safe) kapak resmi üretir.
- * 4K video gelse bile Canvas'ı küçülterek iOS'un çökmesini engeller.
+ * Videodan DOM ENJEKSİYONU ile güvenli kapak resmi üretir.
+ * iOS uyumlu: Videoyu gerçekten sayfaya ekler, işi bitince siler.
  */
-export const generateVideoThumbnail = (file: File): Promise<File> => {
-  return new Promise((resolve, reject) => {
-    // 1. iOS için HTML5 Video Elementi Hazırla
+export const generateVideoThumbnail = async (file: File): Promise<File | null> => {
+  return new Promise((resolve) => {
+    // 1. Video ve Canvas Elementlerini Oluştur
     const video = document.createElement("video");
     const canvas = document.createElement("canvas");
     
-    // iOS Safari için kritik ayarlar (Ekranda görünmeden render alması için)
-    video.autoplay = false;
-    video.muted = true;
-    video.playsInline = true;
-    video.crossOrigin = "anonymous"; // CORS hatasını önler
+    // iOS Safari'yi kandırmak için sessiz ve otomatik oynatma ayarları
+    video.autoplay = true; // Oynat ki kare yüklesin
+    video.muted = true;    // Ses olmasın
+    video.playsInline = true; // Tam ekran olmasın
+    video.crossOrigin = "anonymous";
 
-    // Videoyu yükle
-    video.src = URL.createObjectURL(file);
+    // 2. Videoyu gerçekten DOM'a (Sayfaya) ekle ama GİZLE
+    // Bu, iOS'un "Ekranda yoksa işlemem" kuralını aşar.
+    video.style.position = "fixed";
+    video.style.top = "-9999px";
+    video.style.left = "-9999px";
+    video.style.opacity = "0";
+    video.style.zIndex = "-9999";
+    document.body.appendChild(video);
 
-    // 2. Metadata Yüklendiğinde (Boyutları Al)
-    video.onloadedmetadata = () => {
-      // --- SENIOR TOUCH: DOWNSAMPLING (KÜÇÜLTME) ---
-      // Orijinal boyut yerine, en uzun kenarı 640px'e sabitliyoruz.
-      // Bu, 4K videonun RAM kullanımını ~40MB'dan ~2MB'a düşürür. iOS ÇÖKMEZ.
-      const MAX_SIZE = 640; 
-      let width = video.videoWidth;
-      let height = video.videoHeight;
+    // Kaynak ata
+    const videoUrl = URL.createObjectURL(file);
+    video.src = videoUrl;
 
-      if (width > height) {
-        if (width > MAX_SIZE) {
-          height *= MAX_SIZE / width;
-          width = MAX_SIZE;
+    // Temizlik Fonksiyonu
+    const cleanUp = () => {
+        try {
+            document.body.removeChild(video); // Sayfadan sil
+            URL.revokeObjectURL(videoUrl);    // Belleği boşalt
+            video.remove();
+            canvas.remove();
+        } catch (e) {
+            // Zaten silindiyse hata verme
         }
-      } else {
-        if (height > MAX_SIZE) {
-          width *= MAX_SIZE / height;
-          height = MAX_SIZE;
-        }
-      }
-
-      canvas.width = width;
-      canvas.height = height;
-
-      // Videonun 0.5. saniyesine git (Başı siyahsa diye biraz ileri alıyoruz)
-      // iOS'ta 'seek' işlemi bazen metadata'dan sonra tetiklenmeli
-      video.currentTime = 0.5; 
     };
 
-    // 3. Kare Hazır Olduğunda (Çiz ve Kaydet)
-    video.onseeked = () => {
-      const ctx = canvas.getContext("2d");
-      if (ctx) {
-        // Tuvale çiz
-        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-        
-        // JPEG'e çevir (%80 kalite - Yeterli ve hafif)
-        canvas.toBlob((blob) => {
-          if (blob) {
-            const thumbFile = new File([blob], "thumbnail.jpg", {
-              type: "image/jpeg",
-              lastModified: Date.now(),
-            });
-            resolve(thumbFile);
-          } else {
-            reject(new Error("Thumbnail oluşturulamadı (Blob null)."));
-          }
-          
-          // --- TEMİZLİK (iOS İÇİN ÇOK ÖNEMLİ) ---
-          // Belleği elle boşaltmazsak 5. videoda uygulama çöker.
-          URL.revokeObjectURL(video.src);
-          video.remove();
-          canvas.remove();
-        }, "image/jpeg", 0.8);
-      } else {
-        reject(new Error("Canvas context alınamadı."));
-      }
+    // Zaman Aşımı Sigortası (3 Saniye)
+    // Eğer iOS takılırsa, 3 saniye sonra işlemi iptal et ve null dön.
+    const timeoutId = setTimeout(() => {
+        console.warn("⏳ Thumbnail oluşturma zaman aşımı.");
+        cleanUp();
+        resolve(null);
+    }, 3000);
+
+    // 3. Veri Yüklendiğinde (Hızlı Yakala)
+    video.onloadeddata = () => {
+        // Videoyu durdur, yormasın
+        video.pause();
+
+        // 4. Çözünürlük Ayarı (Downsampling)
+        // 4K videoyu 640px canvas'a çizerek RAM'i koru.
+        const MAX_SIZE = 640;
+        let width = video.videoWidth;
+        let height = video.videoHeight;
+
+        if (width > height) {
+            if (width > MAX_SIZE) {
+                height *= MAX_SIZE / width;
+                width = MAX_SIZE;
+            }
+        } else {
+            if (height > MAX_SIZE) {
+                width *= MAX_SIZE / height;
+                height = MAX_SIZE;
+            }
+        }
+
+        canvas.width = width;
+        canvas.height = height;
+
+        // 5. Çizim Yap
+        try {
+            const ctx = canvas.getContext("2d");
+            if (ctx) {
+                ctx.drawImage(video, 0, 0, width, height);
+                
+                // Blob'a çevir (JPEG formatında)
+                canvas.toBlob((blob) => {
+                    clearTimeout(timeoutId); // Zaman aşımını iptal et
+                    if (blob) {
+                        const thumbFile = new File([blob], "thumbnail.jpg", {
+                            type: "image/jpeg",
+                            lastModified: Date.now(),
+                        });
+                        resolve(thumbFile);
+                    } else {
+                        resolve(null);
+                    }
+                    cleanUp();
+                }, "image/jpeg", 0.7); // %70 kalite, hızlı sıkıştırma
+            } else {
+                clearTimeout(timeoutId);
+                resolve(null);
+                cleanUp();
+            }
+        } catch (err) {
+            console.error("Canvas hatası:", err);
+            clearTimeout(timeoutId);
+            resolve(null);
+            cleanUp();
+        }
     };
 
     // Hata Yönetimi
-    video.onerror = (e) => {
-      reject(new Error("Video işlenemedi (Codec desteklenmiyor olabilir)."));
-      URL.revokeObjectURL(video.src);
+    video.onerror = () => {
+        console.warn("Video yüklenemedi.");
+        clearTimeout(timeoutId);
+        cleanUp();
+        resolve(null);
     };
   });
 };
