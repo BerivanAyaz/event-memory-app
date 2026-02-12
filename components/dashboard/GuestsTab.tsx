@@ -125,12 +125,23 @@ export default function GuestsTab({ pendingGuests, approvedGuests, guestMedias, 
                         </div>
                       )
                     ) : (
-                      // --- DURUM C: VERİ YÜKLENİYORSA ---
-                      <div className="flex flex-col items-center gap-2 opacity-40">
-                        <Loader2 className="animate-spin" />
-                        <p className="text-xs">Yükleniyor...</p>
-                      </div>
-                    )}
+                  // --- DURUM C: VERİ YOKSA (Sadece Mesaj Atmışsa) VEYA YÜKLENİYORSA ---
+                  // Eğer activity null ise yükleniyordur, ama activity varsa ve medya değilse ikon göster.
+                  <div className="flex flex-col items-center gap-2 opacity-40">
+                      {/* Eğer veri geldiyse ama medya yoksa (yani mesajsa) ikon göster, yoksa loader */}
+                      {activity ? (
+                          <div className="flex flex-col items-center gap-2">
+                              <MessageSquare size={32} />
+                              <p className="text-xs">Sadece Mesaj</p>
+                          </div>
+                      ) : (
+                          <div className="flex flex-col items-center gap-2">
+                              <Loader2 className="animate-spin" />
+                              <p className="text-xs">Yükleniyor...</p>
+                          </div>
+                      )}
+                  </div>
+              )}
 
                     {/* İNCELEME BUTONU (HOVERDA ÇIKAR) */}
                     <div className="absolute inset-0 bg-black/40 opacity-0 group-hover/preview:opacity-100 transition-opacity flex items-center justify-center backdrop-blur-[2px]">

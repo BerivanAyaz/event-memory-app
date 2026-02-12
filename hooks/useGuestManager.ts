@@ -31,12 +31,33 @@ export function useGuestManager(eventId: string | null) {
         setBannedGuests(allGuests.filter((g: any) => g.status === 'banned'));
         setGuestCount(allGuests.length);
 
-        // Bekleyenler için kapak resmi (medya) çek
-        allGuests.forEach(async (guest: any) => {
+    allGuests.forEach(async (guest: any) => {
+             // Eğer bu misafirin verisi zaten elimizde varsa tekrar çekme (Performans)
              if(guest.status === 'pending' && !guestMedias[guest.deviceId]) {
+                 
+                 // 1. Önce Medya Ara
                  const qMedia = query(collection(db, "media"), where("deviceId", "==", guest.deviceId), orderBy("createdAt", "desc"), limit(1));
                  const mediaSnap = await getDocs(qMedia);
-                 if(!mediaSnap.empty) setGuestMedias(prev => ({...prev, [guest.deviceId]: mediaSnap.docs[0].data()}));
+                 
+                 if(!mediaSnap.empty) {
+                     // Medya bulduysak kaydet
+                     setGuestMedias(prev => ({
+                         ...prev, 
+                         [guest.deviceId]: { ...mediaSnap.docs[0].data(), type: 'media' } // Tipini belirtiyoruz
+                     }));
+                 } else {
+                     // 2. Medya Yoksa Mesaj Ara (YENİ KISIM)
+                     const qMessage = query(collection(db, "messages"), where("deviceId", "==", guest.deviceId), orderBy("createdAt", "desc"), limit(1));
+                     const messageSnap = await getDocs(qMessage);
+                     
+                     if (!messageSnap.empty) {
+                          // Mesaj bulduysak kaydet
+                          setGuestMedias(prev => ({
+                              ...prev, 
+                              [guest.deviceId]: { ...messageSnap.docs[0].data(), type: 'message' } // Tipini belirtiyoruz
+                          }));
+                     }
+                 }
              }
         });
     });
