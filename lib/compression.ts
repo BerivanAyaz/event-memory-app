@@ -6,31 +6,40 @@ import imageCompression from 'browser-image-compression';
  * @param file Orijinal dosya (File objesi)
  * @returns Sıkıştırılmış dosya (File objesi) veya hata durumunda orijinal dosya
  */
+/**
+ * İstemci tarafı akıllı resim sıkıştırma.
+ * iOS (HEIC) ve Android (High-Res) uyumlu.
+ */
 export const compressImage = async (file: File): Promise<File> => {
-  // Sadece resim dosyalarını sıkıştır
+  // Sadece resim dosyalarını işle
   if (!file.type.startsWith('image/')) {
     return file;
   }
 
-  // Sıkıştırma Ayarları
+  // --- SENIOR AYARLARI ---
   const options = {
-    maxSizeMB: 1,          // Hedef: 1MB altı (genelde 200-500kb olur)
-    maxWidthOrHeight: 1920, // Full HD (1080p) yeterli, 4K gereksiz veri
-    useWebWorker: true,    // UI donmasın diye arka planda çalıştır
-    initialQuality: 0.8,   // %80 kalite (gözle görülür fark yok)
-    fileType: 'image/jpeg' // Hepsini JPEG yap (HEIC sorununu çözer)
+    maxSizeMB: 1.5,             // Kaliteyi biraz artırdım (1MB -> 1.5MB)
+    maxWidthOrHeight: 1920,     // 1920px (Full HD) - Canlı Duvar için ideal standart
+    useWebWorker: true,         // UI donmasını engeller
+    initialQuality: 0.85,       // %85 Kalite (Instagram standardı)
+    fileType: 'image/jpeg',     // HEIC -> JPEG dönüşümünü zorla
+    alwaysKeepResolution: true  // Eğer resim zaten küçükse (örn: 800px), onu büyütme
   };
 
   try {
-    // Sıkıştırma işlemini başlat
+    // Sıkıştırma/Dönüştürme
     const compressedFile = await imageCompression(file, options);
     
-    // Debug için konsola bas (Geliştirme aşamasında ne kadar kar ettiğimizi görelim)
-    console.log(`Sıkıştırma Başarılı: ${(file.size / 1024 / 1024).toFixed(2)}MB -> ${(compressedFile.size / 1024 / 1024).toFixed(2)}MB`);
+    // Log (Geliştirme aşamasında takip için)
+    console.log(`📸 Fotoğraf İşlendi: ${(file.size / 1024 / 1024).toFixed(2)}MB -> ${(compressedFile.size / 1024 / 1024).toFixed(2)}MB`);
     
     return compressedFile;
   } catch (error) {
-    console.error("Sıkıştırma hatası:", error);
-    return file; // Hata olursa orijinalini döndür (Yükleme iptal olmasın)
+    // Graceful Degradation yerine HATA FIRLATMALIYIZ ki üst katman bilsin mi? 
+    // Hayır, kullanıcı deneyimi için, eğer sıkıştırma kütüphanesi çökerse (çok nadir),
+    // orijinal dosyayı göndermek "Feature'ın çalışması" için daha iyidir.
+    // Ancak iOS sorunu genelde 'canvas limit'tir, bu kütüphane onu yönetir.
+    console.error("⚠️ Sıkıştırma uyarısı (Orijinal dosya kullanılacak):", error);
+    return file; 
   }
 };

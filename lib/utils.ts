@@ -2,57 +2,82 @@
 export const getThumbnailUrl = (url: string | undefined) => {
   if (!url) return "";
 
-  // Videoları pas geç
-  if (url.includes(".mp4") || url.includes(".webm") || url.includes(".mov")) {
+  // Video veya Audio ise olduğu gibi döndür (Onların kendi player'ı veya thumbnail'i var)
+  if (url.includes(".mp4") || url.includes(".webm") || url.includes(".mov") || url.includes(".m4a")) {
     return url; 
   }
 
-  // 1. Önce _500x500 ekle
-  let newUrl = url.replace(/(\.[^.?]+)(\?|$)/, '_500x500$1$2');
+  // Zaten optimize edilmişse dokunma
+  if (url.includes("_500x500")) return url;
 
-  // 2. Eğer URL içinde "token=" varsa, o kısmı temizle
-  // Çünkü orijinal token, thumbnail için geçersizdir.
-  // Storage Rules "allow read: if true" olduğu için tokensiz erişebiliriz.
-  if (newUrl.includes("&token=")) {
-    newUrl = newUrl.split("&token=")[0];
-  }
+  // 1. Token'ı ayır (Eğer varsa)
+  const [baseUrl, queryString] = url.split('?');
 
-  return newUrl;
+  // 2. _500x500 ekle (Firebase Extension standardı)
+  // Not: Dosya uzantısından önce eklenmeli. Örn: image.jpg -> image_500x500.jpg
+  // Basit regex ile son noktayı bulup araya ekleyelim:
+  const newBaseUrl = baseUrl.replace(/(\.[\w\d_-]+)$/i, '_500x500$1');
+
+  // 3. Token'sız URL döndür (Public read varsa token gerekmez, yoksa token eklenmeli)
+  // Storage kuralların "allow read: if true" olduğu için token'a gerek yok.
+  return newBaseUrl;
 };
 /**
- * Videodan kapak resmi (Thumbnail) üreten fonksiyon.
- * İşlem tamamen kullanıcının tarayıcısında (Client-Side) gerçekleşir.
- * Sunucu maliyeti: 0 TL.
+ * Videodan BELLEK DOSTU (iOS Safe) kapak resmi üretir.
+ * 4K video gelse bile Canvas'ı küçülterek iOS'un çökmesini engeller.
  */
 export const generateVideoThumbnail = (file: File): Promise<File> => {
   return new Promise((resolve, reject) => {
-    const canvas = document.createElement("canvas");
+    // 1. iOS için HTML5 Video Elementi Hazırla
     const video = document.createElement("video");
-
-    // Performans ayarları
+    const canvas = document.createElement("canvas");
+    
+    // iOS Safari için kritik ayarlar (Ekranda görünmeden render alması için)
     video.autoplay = false;
     video.muted = true;
     video.playsInline = true;
+    video.crossOrigin = "anonymous"; // CORS hatasını önler
 
-    // Dosyayı video kaynağına bağla
+    // Videoyu yükle
     video.src = URL.createObjectURL(file);
 
-    // Video bilgileri (boyut vb.) yüklenince
+    // 2. Metadata Yüklendiğinde (Boyutları Al)
     video.onloadedmetadata = () => {
-      canvas.width = video.videoWidth;
-      canvas.height = video.videoHeight;
-      // 1. Saniyedeki kareyi yakala (Kapak kızı pozunu alalım)
-      video.currentTime = 1; 
+      // --- SENIOR TOUCH: DOWNSAMPLING (KÜÇÜLTME) ---
+      // Orijinal boyut yerine, en uzun kenarı 640px'e sabitliyoruz.
+      // Bu, 4K videonun RAM kullanımını ~40MB'dan ~2MB'a düşürür. iOS ÇÖKMEZ.
+      const MAX_SIZE = 640; 
+      let width = video.videoWidth;
+      let height = video.videoHeight;
+
+      if (width > height) {
+        if (width > MAX_SIZE) {
+          height *= MAX_SIZE / width;
+          width = MAX_SIZE;
+        }
+      } else {
+        if (height > MAX_SIZE) {
+          width *= MAX_SIZE / height;
+          height = MAX_SIZE;
+        }
+      }
+
+      canvas.width = width;
+      canvas.height = height;
+
+      // Videonun 0.5. saniyesine git (Başı siyahsa diye biraz ileri alıyoruz)
+      // iOS'ta 'seek' işlemi bazen metadata'dan sonra tetiklenmeli
+      video.currentTime = 0.5; 
     };
 
-    // Kareye gidildiğinde (Seek tamamlandığında)
+    // 3. Kare Hazır Olduğunda (Çiz ve Kaydet)
     video.onseeked = () => {
       const ctx = canvas.getContext("2d");
       if (ctx) {
-        // Kareyi canvas üzerine çiz
+        // Tuvale çiz
         ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
         
-        // Canvas'ı JPEG dosyasına dönüştür (%70 kalite yeterli)
+        // JPEG'e çevir (%80 kalite - Yeterli ve hafif)
         canvas.toBlob((blob) => {
           if (blob) {
             const thumbFile = new File([blob], "thumbnail.jpg", {
@@ -61,16 +86,23 @@ export const generateVideoThumbnail = (file: File): Promise<File> => {
             });
             resolve(thumbFile);
           } else {
-            reject(new Error("Thumbnail blob oluşturulamadı."));
+            reject(new Error("Thumbnail oluşturulamadı (Blob null)."));
           }
-          // Belleği temizle
+          
+          // --- TEMİZLİK (iOS İÇİN ÇOK ÖNEMLİ) ---
+          // Belleği elle boşaltmazsak 5. videoda uygulama çöker.
           URL.revokeObjectURL(video.src);
-        }, "image/jpeg", 0.7);
+          video.remove();
+          canvas.remove();
+        }, "image/jpeg", 0.8);
+      } else {
+        reject(new Error("Canvas context alınamadı."));
       }
     };
 
+    // Hata Yönetimi
     video.onerror = (e) => {
-      reject("Video işlenemedi.");
+      reject(new Error("Video işlenemedi (Codec desteklenmiyor olabilir)."));
       URL.revokeObjectURL(video.src);
     };
   });
