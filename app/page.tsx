@@ -62,9 +62,9 @@ export default function LandingPage() {
 
             {/* Desktop Linkler (Sadece PC) */}
             <div className="hidden lg:flex items-center gap-6 text-sm font-medium text-gray-600">
-              <a href="#features" className="hover:text-indigo-600 transition-colors">Özellikler</a>
-              <a href="#how-it-works" className="hover:text-indigo-600 transition-colors">Nasıl Çalışır?</a>
-              <a href="#about" className="hover:text-indigo-600 transition-colors">Hakkımızda</a>
+              <a href="#features" className="hover:text-blue-600 transition-colors">Özellikler</a>
+              <a href="#how-it-works" className="hover:text-blue-600 transition-colors">Nasıl Çalışır?</a>
+              <a href="#about" className="hover:text-blue-600 transition-colors">Hakkımızda</a>
               <Link href="/support" className="flex items-center gap-1 text-[#2167E5] hover:text-[#12397F] font-semibold bg-blue-50 px-3 py-1.5 rounded-full transition-all hover:bg-blue-100">
                 <Rocket size={14} /> <span>Destek Ol</span>
               </Link>
@@ -75,11 +75,10 @@ export default function LandingPage() {
               
               {/* PC İçin Butonlar (Mobilde Gizli) */}
               <div className="hidden lg:flex items-center gap-3">
-                <Link href="/login" className="px-5 py-2.5 text-sm font-bold text-gray-700 bg-white border border-gray-300 rounded-full transition-all duration-300 hover:border-indigo-600 hover:text-indigo-600 hover:shadow-md">
+                <Link href="/login" className="px-5 py-2.5 text-sm font-bold text-gray-700 bg-white border border-gray-300 rounded-full transition-all duration-300 hover:border-blue-600 hover:text-blue-600 hover:shadow-md">
                   Giriş Yap
                 </Link>
                 <Link href="/register" className="group flex items-center gap-2 px-5 py-2.5 text-sm font-bold text-white transition-all duration-300 bg-gradient-to-r from-blue-600 to-sky-500 rounded-full shadow-lg shadow-blue-200 hover:shadow-blue-400 hover:-translate-y-0.5 active:scale-95">
-                  <LayoutDashboard className="w-4 h-4 transition-transform group-hover:rotate-12" /> 
                   <span>Kayıt Ol</span>
                 </Link>
               </div>
