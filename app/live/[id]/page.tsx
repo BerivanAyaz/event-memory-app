@@ -367,7 +367,7 @@ export default function LivePage({ params }: { params: Promise<{ id: string }> }
                     <p className="text-white/60 text-sm">QR kodu okut, ekranda görün!</p>
                 </div>
                 <div className="bg-white p-2 rounded-xl shadow-xl shadow-black/20 transform hover:scale-105 transition-transform duration-300">
-                    <QRCode value={`https://memoria.app/e/${eventData.id}`} size={80} />
+                    <QRCode value={`https://memtropy.app/e/${eventData.id}`} size={80} />
                 </div>
             </div>
         </div>

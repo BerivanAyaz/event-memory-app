@@ -94,8 +94,11 @@ const fira = Fira_Code({
 });
 
 export const metadata: Metadata = {
-  title: "Memoria",
+  title: "MEMTROPY",
   description: "Etkinlikleriniz için dijital anı duvarı.",
+  icons: {
+    icon: '/icon.png', 
+  }
 };
 
 export default function RootLayout({

@@ -74,7 +74,7 @@ export default function OverviewTab({ photos, messages, onDeleteMessage, guestCo
             <h3 className="font-bold text-gray-800 text-sm">QR Kod & Davet</h3>
             
             <div className="flex justify-center bg-gray-50 p-4 rounded-xl border border-dashed border-gray-300">
-                <QRCode value={`https://memoria.app/e/${eventData.id}`} size={120} />
+                <QRCode value={`https://memtropy.app/e/${eventData.id}`} size={120} />
             </div>
 
             <div className="space-y-2">
