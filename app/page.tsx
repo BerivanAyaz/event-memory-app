@@ -53,9 +53,9 @@ export default function LandingPage() {
               <Image
                 src="/logo-header.png" // Public klasörüne attığın dosya
                 alt="MemTropy Logo"
-                width={260} // Genişlik (Logonun oranına göre ayarlayabilirsin)
-                height={60} // Yükseklik
-                className="w-auto h-16 sm:h-16 object-contain" // H-10 (40px) navbar için idealdir
+                width={350} // Genişlik (Logonun oranına göre ayarlayabilirsin)
+                height={80} // Yükseklik
+                className="w-auto h-9 sm:h-12 object-contain"
                 priority
               />
             </div>
