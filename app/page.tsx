@@ -3,6 +3,7 @@ import { useState } from "react"; // State için
 import { Menu, X } from "lucide-react"; // İkonlar için
 import Link from "next/link";
 import { motion } from "framer-motion";
+import Image from "next/image";
 import { 
   Camera, 
   QrCode, 
@@ -47,12 +48,16 @@ export default function LandingPage() {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex justify-between items-center h-20">
             
-            {/* Logo */}
-            <div className="flex items-center gap-2 cursor-pointer z-50" onClick={() => window.scrollTo(0,0)}>
-              <div className="w-10 h-10 bg-gradient-to-br from-indigo-600 to-purple-600 rounded-xl flex items-center justify-center text-white shadow-lg shadow-indigo-200">
-                <Camera size={24} />
-              </div>
-              <span className="font-bold text-xl tracking-tight text-gray-900">MemTropy</span>
+        {/* Logo */}
+            <div className="flex items-center cursor-pointer z-50" onClick={() => window.scrollTo(0,0)}>
+              <Image
+                src="/logo-header.png" // Public klasörüne attığın dosya
+                alt="MemTropy Logo"
+                width={260} // Genişlik (Logonun oranına göre ayarlayabilirsin)
+                height={60} // Yükseklik
+                className="w-auto h-18 sm:h-18 object-contain" // H-10 (40px) navbar için idealdir
+                priority
+              />
             </div>
 
             {/* Desktop Linkler (Sadece PC) */}
@@ -60,7 +65,7 @@ export default function LandingPage() {
               <a href="#features" className="hover:text-indigo-600 transition-colors">Özellikler</a>
               <a href="#how-it-works" className="hover:text-indigo-600 transition-colors">Nasıl Çalışır?</a>
               <a href="#about" className="hover:text-indigo-600 transition-colors">Hakkımızda</a>
-              <Link href="/support" className="flex items-center gap-1 text-purple-600 hover:text-purple-700 font-semibold bg-purple-50 px-3 py-1.5 rounded-full transition-all hover:bg-purple-100">
+              <Link href="/support" className="flex items-center gap-1 text-[#2167E5] hover:text-[#12397F] font-semibold bg-blue-50 px-3 py-1.5 rounded-full transition-all hover:bg-blue-100">
                 <Rocket size={14} /> <span>Destek Ol</span>
               </Link>
             </div>
@@ -73,7 +78,7 @@ export default function LandingPage() {
                 <Link href="/login" className="px-5 py-2.5 text-sm font-bold text-gray-700 bg-white border border-gray-300 rounded-full transition-all duration-300 hover:border-indigo-600 hover:text-indigo-600 hover:shadow-md">
                   Giriş Yap
                 </Link>
-                <Link href="/register" className="group flex items-center gap-2 px-5 py-2.5 text-sm font-bold text-white transition-all duration-300 bg-gradient-to-r from-indigo-600 to-purple-600 rounded-full shadow-lg shadow-indigo-200 hover:shadow-indigo-400 hover:-translate-y-0.5 active:scale-95">
+                <Link href="/register" className="group flex items-center gap-2 px-5 py-2.5 text-sm font-bold text-white transition-all duration-300 bg-gradient-to-r from-blue-600 to-sky-500 rounded-full shadow-lg shadow-blue-200 hover:shadow-blue-400 hover:-translate-y-0.5 active:scale-95">
                   <LayoutDashboard className="w-4 h-4 transition-transform group-hover:rotate-12" /> 
                   <span>Kayıt Ol</span>
                 </Link>
@@ -101,7 +106,7 @@ export default function LandingPage() {
             <a href="#how-it-works" onClick={() => setIsMenuOpen(false)} className="block w-full py-3 text-lg font-medium text-gray-700 hover:text-indigo-600 hover:bg-indigo-50 rounded-xl transition-colors">Nasıl Çalışır?</a>
             <a href="#about" onClick={() => setIsMenuOpen(false)} className="block w-full py-3 text-lg font-medium text-gray-700 hover:text-indigo-600 hover:bg-indigo-50 rounded-xl transition-colors">Hakkımızda</a>
             
-            <Link href="/support" onClick={() => setIsMenuOpen(false)} className="inline-flex items-center gap-2 text-purple-600 font-bold bg-purple-50 px-6 py-3 rounded-full">
+            <Link href="/support" onClick={() => setIsMenuOpen(false)} className="inline-flex items-center gap-2 text-[#2167E5] font-bold bg-blue-50 px-6 py-3 rounded-full">
               <Rocket size={18} /> Destek Ol
             </Link>
 
@@ -127,11 +132,11 @@ export default function LandingPage() {
             className="space-y-6"
           >
             <motion.div variants={fadeInUp} className="inline-flex items-center gap-2 bg-indigo-50 border border-indigo-100 text-indigo-700 px-4 py-1.5 rounded-full text-xs font-bold uppercase tracking-wider mb-4">
-              <Zap size={14} className="fill-indigo-700" /> Yeni Nesil Etkinlik Deneyimi
+              <Zap size={14} className="fill-blue-700" /> Yeni Nesil Etkinlik Deneyimi
             </motion.div>
 
             <motion.h1 variants={fadeInUp} className="text-5xl lg:text-7xl font-extrabold tracking-tight text-gray-900 leading-[1.1]">
-              Anılarınızı <span className="text-transparent bg-clip-text bg-gradient-to-r from-indigo-600 via-purple-600 to-pink-500">Dijitalleştirin</span>
+              Anılarınızı <span className="text-transparent bg-clip-text bg-gradient-to-r from-blue-600 via-sky-500 to-blue-600">Dijitalleştirin</span>
             </motion.h1>
             
             <motion.p variants={fadeInUp} className="text-xl text-gray-500 max-w-2xl mx-auto leading-relaxed">
@@ -142,7 +147,7 @@ export default function LandingPage() {
             <motion.div variants={fadeInUp} className="flex flex-col sm:flex-row gap-4 justify-center pt-8">
               <Link 
                 href="/register" 
-                className="px-8 py-4 bg-indigo-600 text-white font-bold text-lg rounded-2xl hover:bg-indigo-700 transition-all shadow-xl shadow-indigo-200 hover:shadow-2xl hover:-translate-y-1 active:translate-y-0 active:scale-95 flex items-center justify-center gap-2"
+                className="px-8 py-4 bg-blue-600 text-white font-bold text-lg rounded-2xl hover:bg-blue-700 transition-all shadow-xl shadow-blue-200 hover:shadow-2xl hover:-translate-y-1 active:translate-y-0 active:scale-95 flex items-center justify-center gap-2"
               >
                 Hemen Ücretsiz Başla <ArrowRight size={20} />
               </Link>
