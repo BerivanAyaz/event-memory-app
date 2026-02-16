@@ -122,7 +122,7 @@ export default function Register() {
           <p className="text-gray-600 mb-6">
             Lütfen <strong>{email}</strong> adresine gelen kutunu kontrol et ve gönderdiğimiz linke tıkla. Hesabını doğruladıktan sonra giriş yapabilirsin.
           </p>
-          <Link href="/login" className="block w-full bg-indigo-600 text-white py-3 rounded-xl font-bold hover:bg-indigo-700 transition-colors shadow-lg shadow-indigo-200">
+          <Link href="/login" className="block w-full bg-[#2167E5] text-white py-3 rounded-xl font-bold hover:bg-[#12397F] transition-colors shadow-lg shadow-blue-200">
             Giriş Sayfasına Dön
           </Link>
         </div>
@@ -140,8 +140,7 @@ export default function Register() {
         <button 
             onClick={handleGoogleRegister}
             disabled={googleLoading || loading}
-            className="w-full bg-white border border-gray-300 text-gray-700 py-3 rounded-xl font-bold hover:bg-gray-50 transition-all flex items-center justify-center gap-3 shadow-sm hover:shadow active:scale-95 disabled:opacity-70 disabled:cursor-not-allowed mb-6 relative overflow-hidden"
-        >
+            className="w-full bg-white border border-slate-300 text-slate-700 py-3 rounded-xl font-bold hover:bg-blue-50 hover:border-blue-200 transition-all flex items-center justify-center gap-3 shadow-sm hover:shadow active:scale-95 disabled:opacity-70 disabled:cursor-not-allowed mb-6 relative overflow-hidden"        >
             {googleLoading ? (
                 <Loader2 className="animate-spin text-gray-500" size={20} />
             ) : (
@@ -167,25 +166,25 @@ export default function Register() {
         <form onSubmit={handleRegister} className="space-y-4">
           <div>
             <label className="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-1">Ad Soyad</label>
-            <input type="text" required className="w-full p-3 bg-gray-50 border border-gray-200 rounded-xl text-gray-900 focus:bg-white focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 outline-none transition-all font-medium" placeholder="Adınız Soyadınız" value={name} onChange={(e) => setName(e.target.value)} />
+            <input type="text" required className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl text-slate-900 focus:bg-white focus:border-[#2167E5] focus:ring-2 focus:ring-blue-100 outline-none transition-all font-medium" placeholder="Adınız Soyadınız" value={name} onChange={(e) => setName(e.target.value)} />
           </div>
           <div>
             <label className="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-1">E-Posta</label>
-            <input type="email" required className="w-full p-3 bg-gray-50 border border-gray-200 rounded-xl text-gray-900 focus:bg-white focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 outline-none transition-all font-medium" placeholder="ornek@email.com" value={email} onChange={(e) => setEmail(e.target.value)} />
+            <input type="email" required className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl text-gray-900 text-slate-900 focus:bg-white focus:border-[#2167E5] focus:ring-2 focus:ring-blue-100 outline-none transition-all font-medium" placeholder="ornek@email.com" value={email} onChange={(e) => setEmail(e.target.value)} />
           </div>
           <div>
             <label className="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-1">Şifre</label>
-            <input type="password" required minLength={6} className="w-full p-3 bg-gray-50 border border-gray-200 rounded-xl text-gray-900 focus:bg-white focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 outline-none transition-all font-medium" placeholder="••••••••" value={password} onChange={(e) => setPassword(e.target.value)} />
+            <input type="password" required minLength={6} className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl text-slate-900 focus:bg-white focus:border-[#2167E5] focus:ring-2 focus:ring-blue-100 outline-none transition-all font-medium" placeholder="••••••••" value={password} onChange={(e) => setPassword(e.target.value)} />
           </div>
 
-          <button type="submit" disabled={loading || googleLoading} className="w-full bg-gray-900 text-white py-3.5 rounded-xl font-bold hover:bg-black transition-all shadow-lg shadow-gray-200 disabled:opacity-70 flex items-center justify-center gap-2 active:scale-95">
+          <button type="submit" disabled={loading || googleLoading} className="w-full bg-[#2167E5] text-white py-3.5 rounded-xl font-bold hover:bg-[#12397F] transition-all shadow-lg shadow-blue-200 disabled:opacity-70 flex items-center justify-center gap-2 active:scale-95">
             {loading && <Loader2 className="animate-spin" size={18} />}
             {loading ? "Hesap Oluşturuluyor..." : "Kayıt Ol"}
           </button>
         </form>
         
-        <p className="text-center mt-8 text-sm text-gray-500">
-          Zaten hesabın var mı? <Link href="/login" className="text-indigo-600 font-bold hover:underline">Giriş Yap</Link>
+        <p className="text-center mt-8 text-sm text-slate-500">
+          Zaten hesabın var mı? <Link href="/login" className="text-[#2167E5] font-bold hover:underline">Giriş Yap</Link>
         </p>
       </div>
     </div>

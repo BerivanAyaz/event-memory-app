@@ -108,7 +108,7 @@ export default function Login() {
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-gray-50 px-4">
+     <div className="flex min-h-screen items-center justify-center bg-slate-50 px-4 selection:bg-blue-100 selection:text-[#12397F]">
       <div className="w-full max-w-md bg-white p-8 rounded-2xl shadow-xl border border-gray-100">
         <h1 className="text-2xl font-bold text-gray-900 text-center mb-2">Yönetici Girişi</h1>
         <p className="text-center text-gray-500 mb-8 text-sm">Dashboard'a erişmek için giriş yap.</p>
@@ -117,8 +117,7 @@ export default function Login() {
         <button 
             onClick={handleGoogleLogin}
             disabled={googleLoading || loading}
-            className="w-full bg-white border border-gray-300 text-gray-700 py-3 rounded-xl font-bold hover:bg-gray-50 transition-all flex items-center justify-center gap-3 shadow-sm hover:shadow active:scale-95 disabled:opacity-70 disabled:cursor-not-allowed mb-6 relative overflow-hidden"
-        >
+            className="w-full bg-white border border-slate-300 text-slate-700 py-3 rounded-xl font-bold hover:bg-blue-50 hover:border-blue-200 transition-all flex items-center justify-center gap-3 shadow-sm hover:shadow active:scale-95 disabled:opacity-70 disabled:cursor-not-allowed mb-6 relative overflow-hidden"        >
             {googleLoading ? (
                 <Loader2 className="animate-spin text-gray-500" size={20} />
             ) : (
@@ -158,20 +157,20 @@ export default function Login() {
         <form onSubmit={handleLogin} className="space-y-4">
           <div>
             <label className="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-1">E-Posta</label>
-            <input type="email" required className="w-full p-3 bg-gray-50 border border-gray-200 rounded-xl text-gray-900 focus:bg-white focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 outline-none transition-all font-medium" value={email} onChange={(e) => setEmail(e.target.value)} />
+            <input type="email" required className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl text-slate-900 focus:bg-white focus:border-[#2167E5] focus:ring-2 focus:ring-blue-100 outline-none transition-all font-medium" value={email} onChange={(e) => setEmail(e.target.value)} />
           </div>
           <div>
             <label className="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-1">Şifre</label>
-            <input type="password" required className="w-full p-3 bg-gray-50 border border-gray-200 rounded-xl text-gray-900 focus:bg-white focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 outline-none transition-all font-medium" value={password} onChange={(e) => setPassword(e.target.value)} />
+            <input type="password" required className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl text-slate-900 focus:bg-white focus:border-[#2167E5] focus:ring-2 focus:ring-blue-100 outline-none transition-all font-medium" value={password} onChange={(e) => setPassword(e.target.value)} />
           </div>
 
-          <button type="submit" disabled={loading || googleLoading} className="w-full bg-gray-900 text-white py-3.5 rounded-xl font-bold hover:bg-black transition-all shadow-lg shadow-gray-200 disabled:opacity-70 flex items-center justify-center gap-2 active:scale-95">
+          <button type="submit" disabled={loading || googleLoading} className="w-full bg-[#2167E5] text-white py-3.5 rounded-xl font-bold hover:bg-[#12397F] transition-all shadow-lg shadow-blue-200 disabled:opacity-70 flex items-center justify-center gap-2 active:scale-95">
             {loading && <Loader2 className="animate-spin" size={18} />}
             {loading ? "Giriş Yapılıyor..." : "Giriş Yap"}
           </button>
         </form>
-        <p className="text-center mt-8 text-sm text-gray-500">
-          Hesabın yok mu? <Link href="/register" className="text-indigo-600 font-bold hover:underline">Kayıt Ol</Link>
+        <p className="text-center mt-8 text-sm text-slate-500">
+          Hesabın yok mu? <Link href="/register" className="text-[#2167E5] font-bold hover:underline">Kayıt Ol</Link>
         </p>
       </div>
     </div>
