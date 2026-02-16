@@ -5,7 +5,6 @@ import Link from "next/link";
 import { motion } from "framer-motion";
 import Image from "next/image";
 import { 
-  Camera, 
   QrCode, 
   Zap, 
   Rocket, 
@@ -313,8 +312,14 @@ export default function LandingPage() {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col lg:flex-row justify-between items-center gap-6">
           
           <div className="flex items-center gap-2">
-            <div className="w-8 h-8 bg-white/10 rounded-lg flex items-center justify-center text-white">
-              <Camera size={16} />
+            <div className="w-8 h-8 rounded-lg flex items-center justify-center text-white">
+              <Image
+                src="/icon.png" 
+                alt="MemTropy Icon"
+                width={350} 
+                height={80} 
+                priority
+              />
             </div>
             <span className="font-bold text-white">MemTropy</span>
           </div>
