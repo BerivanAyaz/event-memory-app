@@ -21,8 +21,13 @@ export default function FaceClustersTab({ photos, setSelectedPhoto }: FaceCluste
   }, [photos]);
 
   const totalAnalyzedPhotos = useMemo(() => {
-    return photos.filter((p) => Array.isArray(p.faceDescriptors) && p.faceDescriptors.length > 0).length;
+    return photos.filter(
+      (p) =>
+        (Array.isArray(p.faceEmbeddings) && p.faceEmbeddings.length > 0) ||
+        (Array.isArray(p.faceDescriptors) && p.faceDescriptors.length > 0)
+    ).length;
   }, [photos]);
+
 
   const selectedCluster = useMemo(() => {
     if (!selectedClusterId) return null;

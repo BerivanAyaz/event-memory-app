@@ -1,37 +1,51 @@
 // lib/faceRecognition.ts
 // NOT: Next.js 16 (Turbopack) SSR uyumluluğu için @vladmandic/face-api dinamik olarak yalnızca tarayıcıda yüklenir.
 
+export interface FaceBoundingBox {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/**
+ * Firestore nested-array (number[][]) kısıtını aşmak için kullanılan
+ * düzleştirilmiş nesne tabanlı yüz öznitelik şeması.
+ */
+export interface StoredFaceEmbedding {
+  vector: number[]; // 128-boyutlu L2-normalize yüz vektörü
+  box?: FaceBoundingBox;
+  score?: number;
+}
+
 export interface DetectedFace {
-  descriptor: number[]; // 128-boyutlu yüz öznitelik vektörü (Firestore uyumlu düz dizi)
-  box: {
-    x: number;
-    y: number;
-    width: number;
-    height: number;
-  };
+  descriptor: number[];
+  box: FaceBoundingBox;
   score: number;
 }
+
+export type MatchConfidenceBand = "high" | "medium";
 
 export interface FaceMatchResult {
   mediaId: string;
   distance: number;
-  similarity: number; // %0 - %100 arası benzerlik oranı
+  confidenceScore: number; // 0.55 eşiğine göre kalibre edilmiş %0 - %100 güven puanı
+  confidenceBand: MatchConfidenceBand;
 }
 
 export interface FaceCluster {
-  clusterId: string;
-  representativeDescriptor: number[];
+  clusterId: string; // İlk yüz vektöründen türetilen deterministik sabit kimlik
+  centroidDescriptor: number[]; // Kümeye yüz eklendikçe güncellenen ağırlıklı merkez vektör
+  faceCount: number; // Centroid ortalaması için kümedeki toplam yüz sayısı
   mediaIds: string[];
   sampleThumbnailUrl?: string;
+  sampleFaceBox?: FaceBoundingBox;
 }
 
 let faceapiInstance: typeof import("@vladmandic/face-api") | null = null;
 let modelsLoaded = false;
 let loadingPromise: Promise<void> | null = null;
 
-/**
- * Kütüphaneyi yalnızca tarayıcı ortamında (Client-Side) güvenli şekilde yükler.
- */
 const getFaceApi = async () => {
   if (typeof window === "undefined") {
     throw new Error("Yüz tanıma motoru yalnızca tarayıcı ortamında çalışır.");
@@ -42,10 +56,6 @@ const getFaceApi = async () => {
   return faceapiInstance;
 };
 
-/**
- * Yüz tanıma modellerini (SSD MobileNetV1, 68-Landmark, ResNet-34 FaceRecognitionNet)
- * lazy-loading ve singleton deseniyle yalnızca ihtiyaç duyulduğunda belleğe yükler.
- */
 export const loadFaceModels = async (modelUri = "/models"): Promise<void> => {
   if (modelsLoaded) return;
   if (loadingPromise) return loadingPromise;
@@ -70,28 +80,57 @@ export const loadFaceModels = async (modelUri = "/models"): Promise<void> => {
 };
 
 /**
- * Verilen görsel kaynağından (HTMLImageElement, File veya Blob) tüm yüzleri tespit eder
- * ve her yüz için 128 boyutlu öznitelik vektörü (embedding) çıkarır.
+ * 128D yüz vektöründen deterministik ve sabit bir küme kimliği (hash) üretir.
+ * Sıralama değişse bile aynı kümenin ID'si değişmez.
  */
+const generateDeterministicClusterId = (vector: number[]): string => {
+  let hash = 2166136261;
+  for (let i = 0; i < vector.length; i++) {
+    const quantized = Math.round(vector[i] * 1000);
+    hash ^= quantized & 0xff;
+    hash = Math.imul(hash, 16777619);
+  }
+  return `cluster_${(hash >>> 0).toString(16)}`;
+};
+
+/**
+ * Medya kaydındaki eski (number[][]) veya yeni (StoredFaceEmbedding[]) formatını
+ * güvenli şekilde standart StoredFaceEmbedding[] dizisine dönüştürür.
+ */
+const normalizeEmbeddings = (media: {
+  faceEmbeddings?: StoredFaceEmbedding[];
+  faceDescriptors?: number[][];
+}): StoredFaceEmbedding[] => {
+  if (Array.isArray(media.faceEmbeddings) && media.faceEmbeddings.length > 0) {
+    return media.faceEmbeddings.filter((e) => Array.isArray(e.vector) && e.vector.length === 128);
+  }
+  if (Array.isArray(media.faceDescriptors) && media.faceDescriptors.length > 0) {
+    return media.faceDescriptors
+      .filter((vec) => Array.isArray(vec) && vec.length === 128)
+      .map((vector) => ({ vector }));
+  }
+  return [];
+};
+
 export const extractFaceDescriptors = async (
-  input: HTMLImageElement | File | Blob
+  input: HTMLImageElement | HTMLVideoElement | File | Blob
 ): Promise<DetectedFace[]> => {
   const faceapi = await getFaceApi();
   await loadFaceModels();
 
-  let imageElement: HTMLImageElement;
+  let mediaElement: HTMLImageElement | HTMLVideoElement;
   let objectUrl: string | null = null;
 
-  if (input instanceof HTMLImageElement) {
-    imageElement = input;
+  if (input instanceof HTMLImageElement || input instanceof HTMLVideoElement) {
+    mediaElement = input;
   } else {
     objectUrl = URL.createObjectURL(input);
-    imageElement = await faceapi.fetchImage(objectUrl);
+    mediaElement = await faceapi.fetchImage(objectUrl);
   }
 
   try {
     const detections = await faceapi
-      .detectAllFaces(imageElement, new faceapi.SsdMobilenetv1Options({ minConfidence: 0.55 }))
+      .detectAllFaces(mediaElement, new faceapi.SsdMobilenetv1Options({ minConfidence: 0.55 }))
       .withFaceLandmarks()
       .withFaceDescriptors();
 
@@ -112,10 +151,6 @@ export const extractFaceDescriptors = async (
   }
 };
 
-/**
- * İki 128-boyutlu yüz vektörü arasındaki Öklid Mesafesini (Euclidean Distance) hesaplar.
- * Kütüphaneyi beklemeden saf matematiksel hesaplama yapar (SSR + Client uyumlu).
- */
 export const calculateFaceDistance = (
   descriptorA: number[] | Float32Array,
   descriptorB: number[] | Float32Array
@@ -130,34 +165,49 @@ export const calculateFaceDistance = (
 };
 
 /**
- * Hedef selfie vektörünü etkinlikteki tüm medya vektörleriyle karşılaştırarak
- * eşleşen fotoğrafları benzerlik oranına göre sıralı döndürür.
+ * Öklid mesafesini [0, threshold] aralığına göre kalibre edilmiş güven puanına dönüştürür.
+ * d = 0.00 -> %100 güven, d = 0.40 -> ~%75 güven, d = 0.55 (eşik) -> %60 güven.
  */
+const calibrateConfidence = (distance: number, threshold: number): {
+  confidenceScore: number;
+  confidenceBand: MatchConfidenceBand;
+} => {
+  const normalized = Math.max(0, Math.min(1, 1 - distance / (threshold * 1.6)));
+  const confidenceScore = Math.round(normalized * 100);
+  const confidenceBand: MatchConfidenceBand = distance <= threshold * 0.78 ? "high" : "medium";
+  return { confidenceScore, confidenceBand };
+};
+
 export const findMatchingMedia = (
   targetDescriptor: number[],
-  mediaList: Array<{ id: string; faceDescriptors?: number[][] }>,
+  mediaList: Array<{
+    id: string;
+    faceEmbeddings?: StoredFaceEmbedding[];
+    faceDescriptors?: number[][];
+  }>,
   threshold = 0.55
 ): FaceMatchResult[] => {
   const matches: FaceMatchResult[] = [];
 
   for (const media of mediaList) {
-    if (!media.faceDescriptors || media.faceDescriptors.length === 0) continue;
+    const embeddings = normalizeEmbeddings(media);
+    if (embeddings.length === 0) continue;
 
     let bestDistance = Infinity;
-    for (const candidateDescriptor of media.faceDescriptors) {
-      if (candidateDescriptor.length !== targetDescriptor.length) continue;
-      const dist = calculateFaceDistance(targetDescriptor, candidateDescriptor);
+    for (const candidate of embeddings) {
+      const dist = calculateFaceDistance(targetDescriptor, candidate.vector);
       if (dist < bestDistance) {
         bestDistance = dist;
       }
     }
 
     if (bestDistance <= threshold) {
-      const similarity = Math.max(0, Math.min(100, Math.round((1 - bestDistance) * 100)));
+      const { confidenceScore, confidenceBand } = calibrateConfidence(bestDistance, threshold);
       matches.push({
         mediaId: media.id,
         distance: Number(bestDistance.toFixed(4)),
-        similarity,
+        confidenceScore,
+        confidenceBand,
       });
     }
   }
@@ -166,24 +216,30 @@ export const findMatchingMedia = (
 };
 
 /**
- * Etkinlikteki tüm fotoğrafların yüz vektörlerini tek geçişli aglomeratif (greedy leader)
- * kümeleme algoritması ile kişi bazlı gruplara ayırır.
+ * Online Centroid (Hareketli Ağırlıklı Ortalama) güncellemeli ve deterministik ID'li
+ * aglomeratif yüz kümeleme algoritması.
  */
 export const clusterEventFaces = (
-  mediaList: Array<{ id: string; url: string; faceDescriptors?: number[][] }>,
+  mediaList: Array<{
+    id: string;
+    url: string;
+    faceEmbeddings?: StoredFaceEmbedding[];
+    faceDescriptors?: number[][];
+  }>,
   threshold = 0.55
 ): FaceCluster[] => {
   const clusters: FaceCluster[] = [];
 
   for (const media of mediaList) {
-    if (!media.faceDescriptors || media.faceDescriptors.length === 0) continue;
+    const embeddings = normalizeEmbeddings(media);
+    if (embeddings.length === 0) continue;
 
-    for (const descriptor of media.faceDescriptors) {
+    for (const item of embeddings) {
       let matchedCluster: FaceCluster | null = null;
       let minDistance = threshold;
 
       for (const cluster of clusters) {
-        const dist = calculateFaceDistance(descriptor, cluster.representativeDescriptor);
+        const dist = calculateFaceDistance(item.vector, cluster.centroidDescriptor);
         if (dist < minDistance) {
           minDistance = dist;
           matchedCluster = cluster;
@@ -191,15 +247,25 @@ export const clusterEventFaces = (
       }
 
       if (matchedCluster) {
+        // Hareketli Ortalama (Online Centroid) Güncellemesi:
+        // Kümeye yeni yüz eklendikçe merkez vektörü kaydırarak açı/ışık sapmasını (drift) önler.
+        const n = matchedCluster.faceCount;
+        matchedCluster.centroidDescriptor = matchedCluster.centroidDescriptor.map(
+          (val, idx) => (val * n + item.vector[idx]) / (n + 1)
+        );
+        matchedCluster.faceCount = n + 1;
+
         if (!matchedCluster.mediaIds.includes(media.id)) {
           matchedCluster.mediaIds.push(media.id);
         }
       } else {
         clusters.push({
-          clusterId: `person_${clusters.length + 1}`,
-          representativeDescriptor: descriptor,
+          clusterId: generateDeterministicClusterId(item.vector),
+          centroidDescriptor: [...item.vector],
+          faceCount: 1,
           mediaIds: [media.id],
           sampleThumbnailUrl: media.url,
+          sampleFaceBox: item.box,
         });
       }
     }

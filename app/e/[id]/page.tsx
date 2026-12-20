@@ -405,7 +405,12 @@ const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     for (let i = 0; i < files.length; i++) {
         let file = files[i]; 
         let thumbnailUrl: string | null = null;
-        let faceDescriptors: number[][] = []; // 1. DEĞİŞİKLİK: Yüz vektörleri dizisi
+        // Firestore uyumlu düzleştirilmiş yüz vektörü dizisi
+        let faceEmbeddings: Array<{
+            vector: number[];
+            box: { x: number; y: number; width: number; height: number };
+            score: number;
+        }> = [];
 
         try {
             // --- A. VİDEO İŞLEME ---
@@ -435,11 +440,15 @@ const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
                 setCurrentFileName(`Sıkıştırılıyor: ${file.name}...`);
                 try { file = await compressImage(file); } catch (err) {}
 
-                // 2. DEĞİŞİKLİK: Fotoğraftaki yüzlerin matematiksel vektörünü çıkar
+                // AI Yüz Vektörü Çıkarımı (Firestore uyumlu obje formatında)
                 try {
                     setCurrentFileName(`Yüz öznitelikleri analiz ediliyor: ${file.name}...`);
                     const faces = await extractFaceDescriptors(file);
-                    faceDescriptors = faces.map(f => f.descriptor);
+                    faceEmbeddings = faces.map((f) => ({
+                        vector: f.descriptor,
+                        box: f.box,
+                        score: f.score,
+                    }));
                 } catch (err) {
                     console.warn("Yüz analizi atlandı:", err);
                 }
@@ -470,7 +479,7 @@ const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
                             createdAt: serverTimestamp(), 
                             likeCount: 0, likes: [], 
                             storagePath: uploadTask.snapshot.ref.fullPath,
-                            faceDescriptors // 3. DEĞİŞİKLİK: Veritabanına yüz vektörlerini kaydet
+                            faceEmbeddings // Firestore uyumlu yüz verisi
                         });
 
                         await setDoc(doc(db, "guests", deviceId), {
@@ -499,6 +508,7 @@ const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     
     if (fileInputRef.current) fileInputRef.current.value = "";
 };
+
 
 
   if (!isLoaded || isEventLoading) return <div className="h-screen flex items-center justify-center bg-gray-50"><Loader2 className="animate-spin text-indigo-600" size={32} /></div>;
