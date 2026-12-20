@@ -3,6 +3,7 @@ import * as admin from "firebase-admin";
 import * as path from "path";
 import * as os from "os";
 import * as fs from "fs";
+import * as crypto from "crypto";
 
 declare var require: any;
 
@@ -16,45 +17,59 @@ const runtimeOpts = {
   memory: "1GB" as const,
 };
 
+// Maksimum izin verilen ham video boyutu: 100 MB (DoS ve Out-of-Memory koruması)
+const MAX_VIDEO_SIZE_BYTES = 100 * 1024 * 1024;
+
 export const processVideo = functions
   .runWith(runtimeOpts)
-  .region("europe-west1") 
+  .region("europe-west1")
   .storage.object()
   .onFinalize(async (object: any) => {
     const fileBucket = object.bucket;
-    const filePath = object.name; 
-    const contentType = object.contentType; // Örn: video/mp4 veya application/octet-stream
+    const filePath = object.name;
+    const contentType = object.contentType;
 
     if (!filePath) return console.log("Dosya yolu yok.");
 
-    // GÜNCELLEME BURADA: Dosya adını erkenden alıyoruz
-    const fileName = path.basename(filePath);
-    
-    // Zaten işlenmiş bir video ise dur (Sonsuz döngüyü engelle)
-    if (fileName.includes("_processed")) return console.log("Zaten işlenmiş video, pas geçildi.");
-
-    // AKILLI KONTROL:
-    // 1. Dosya türü "video/" ile mi başlıyor?
-    // 2. VEYA dosya uzantısı .mp4, .mov, .avi, .mkv ile mi bitiyor?
-    const isVideoType = contentType && contentType.startsWith("video/");
-    const isVideoExtension = [".mp4", ".mov", ".avi", ".mkv"].some(ext => fileName.toLowerCase().endsWith(ext));
-
-    if (!isVideoType && !isVideoExtension) {
-        return console.log(`Bu bir video değil (Tür: ${contentType}, Dosya: ${fileName})`);
+    // 1. GÜVENLİK: Boyut Sınırı Kontrolü
+    if (object.size && Number(object.size) > MAX_VIDEO_SIZE_BYTES) {
+      console.warn(`⚠️ Video boyutu sınırı aşıldı (${object.size} bytes), işlem iptal edildi.`);
+      return;
     }
 
-    const fileDir = path.dirname(filePath);
-    const workingDir = path.join(os.tmpdir(), "process_video");
+    const fileName = path.basename(filePath);
+
+    // Sonsuz döngüyü engelle
+    if (fileName.includes("_processed")) {
+      return console.log("Zaten işlenmiş video, pas geçildi.");
+    }
+
+    // Dosya türü veya uzantı kontrolü
+    const isVideoType = contentType && contentType.startsWith("video/");
+    const isVideoExtension = [".mp4", ".mov", ".avi", ".mkv"].some((ext) =>
+      fileName.toLowerCase().endsWith(ext)
+    );
+
+    if (!isVideoType && !isVideoExtension) {
+      return console.log(`Bu bir video değil (Tür: ${contentType}, Dosya: ${fileName})`);
+    }
+
+    // 2. GÜVENLİK: Eşzamanlı yüklemelerde çakışmayı ve Path Traversal'ı önlemek için izole UUID klasörü
+    const sessionId = crypto.randomUUID();
+    const workingDir = path.join(os.tmpdir(), "process_video", sessionId);
     const tempFilePath = path.join(workingDir, fileName);
-    
-    const processedFileName = fileName.replace(/\.[^/.]+$/, "") + "_processed.mp4";
-    const thumbnailFileName = fileName.replace(/\.[^/.]+$/, "") + "_thumb.jpg";
-    
+
+    const baseNameWithoutExt = fileName.replace(/\.[^/.]+$/, "");
+    const processedFileName = `${baseNameWithoutExt}_processed.mp4`;
+    const thumbnailFileName = `${baseNameWithoutExt}_thumb.jpg`;
+
     const tempProcessedPath = path.join(workingDir, processedFileName);
     const tempThumbnailPath = path.join(workingDir, thumbnailFileName);
-    
-    const targetStorageVideoPath = path.join(fileDir, processedFileName);
-    const targetStorageThumbPath = path.join(fileDir, thumbnailFileName);
+
+    // 3. GÜVENLİK & STANDART: Cloud Storage yolları için her zaman POSIX ('/') ayırıcı kullan
+    const fileDir = path.posix.dirname(filePath);
+    const targetStorageVideoPath = path.posix.join(fileDir, processedFileName);
+    const targetStorageThumbPath = path.posix.join(fileDir, thumbnailFileName);
 
     await fs.promises.mkdir(workingDir, { recursive: true });
 
@@ -65,16 +80,15 @@ export const processVideo = functions
       await bucket.file(filePath).download({ destination: tempFilePath });
 
       console.log("🎬 FFmpeg işlemi başlıyor...");
-      
       await new Promise<void>((resolve, reject) => {
         ffmpeg(tempFilePath)
           .setFfmpegPath(ffmpeg_static)
           .outputOptions([
-            '-vf scale=-2:720', 
-            '-c:v libx264',     
-            '-crf 23',          
-            '-preset veryfast', 
-            '-movflags +faststart' 
+            "-vf scale=-2:720",
+            "-c:v libx264",
+            "-crf 23",
+            "-preset veryfast",
+            "-movflags +faststart",
           ])
           .output(tempProcessedPath)
           .on("end", () => resolve())
@@ -87,33 +101,29 @@ export const processVideo = functions
         ffmpeg(tempFilePath)
           .setFfmpegPath(ffmpeg_static)
           .screenshots({
-            timestamps: ['00:00:01.000'],
+            timestamps: ["00:00:01.000"],
             filename: thumbnailFileName,
             folder: workingDir,
-            size: '500x?'
+            size: "500x?",
           })
           .on("end", () => resolve())
           .on("error", (err: any) => reject(err));
       });
 
       console.log("⬆️ Yeni dosyalar yükleniyor...");
-      
       await bucket.upload(tempProcessedPath, {
         destination: targetStorageVideoPath,
-        metadata: { contentType: 'video/mp4' }
+        metadata: { contentType: "video/mp4" },
       });
 
       await bucket.upload(tempThumbnailPath, {
         destination: targetStorageThumbPath,
-        metadata: { contentType: 'image/jpeg' }
+        metadata: { contentType: "image/jpeg" },
       });
 
       console.log("💾 Firestore güncelleniyor...");
-      
-      // storagePath ile dökümanı bul
-      // Not: Eğer dosya yüklenirken veritabanına henüz yazılmadıysa burada bekleme yapabiliriz
-      // ama şimdilik doğrudan sorguluyoruz.
-      const snapshot = await admin.firestore()
+      const snapshot = await admin
+        .firestore()
         .collection("media")
         .where("storagePath", "==", filePath)
         .limit(1)
@@ -121,18 +131,18 @@ export const processVideo = functions
 
       if (!snapshot.empty) {
         const doc = snapshot.docs[0];
-        const baseUrl = `https://firebasestorage.googleapis.com/v0/b/${fileBucket}/o/`;
-        
+        const baseUrl = `https://googleapis.com{fileBucket}/o/`;
+
         const newVideoUrl = `${baseUrl}${encodeURIComponent(targetStorageVideoPath)}?alt=media`;
         const newThumbUrl = `${baseUrl}${encodeURIComponent(targetStorageThumbPath)}?alt=media`;
 
         await doc.ref.update({
-          url: newVideoUrl, 
-          thumbnailUrl: newThumbUrl, 
-          storagePath: targetStorageVideoPath, 
+          url: newVideoUrl,
+          thumbnailUrl: newThumbUrl,
+          storagePath: targetStorageVideoPath,
           processed: true,
           originalDeleted: true,
-          type: "video" // Türü garantiye al
+          type: "video",
         });
         console.log("✅ Firestore güncellendi.");
       } else {
@@ -141,12 +151,12 @@ export const processVideo = functions
 
       console.log("🗑️ Orijinal dev dosya siliniyor...");
       await bucket.file(filePath).delete();
-
     } catch (error) {
       console.error("HATA OLUŞTU:", error);
     } finally {
-      if (fs.existsSync(tempFilePath)) fs.unlinkSync(tempFilePath);
-      if (fs.existsSync(tempProcessedPath)) fs.unlinkSync(tempProcessedPath);
-      if (fs.existsSync(tempThumbnailPath)) fs.unlinkSync(tempThumbnailPath);
+      // İzole geçici klasörü ve içindeki tüm dosyaları tek seferde temizle (RAM sızıntısını önler)
+      if (fs.existsSync(workingDir)) {
+        fs.rmSync(workingDir, { recursive: true, force: true });
+      }
     }
   });
