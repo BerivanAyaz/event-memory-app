@@ -11,8 +11,12 @@ import { ref, uploadBytes, getDownloadURL, uploadBytesResumable } from "firebase
 import { 
   Loader2, Camera, Image as ImageIcon, Lock, Globe, 
   Trash2, User, X, AlertCircle, MessageSquare, 
-  Play, Ban, Search
+  Play, Ban, Search,
+  Sparkles
 } from "lucide-react";
+
+import { extractFaceDescriptors } from "@/lib/faceRecognition";
+import FaceSearchModal from "@/components/guest/FaceSearchModal";
 
 import { THEMES } from "@/lib/themes";
 import { motion, AnimatePresence } from "framer-motion";
@@ -40,7 +44,8 @@ interface MediaItem {
   deviceId: string;
   isPublic: boolean;
   likeCount?: number; 
-  likes?: string[];   
+  likes?: string[]; 
+  faceDescriptors?: number[][];
 }
 
 interface MessageItem {
@@ -237,14 +242,23 @@ useEffect(() => {
     return list;
   }, [feedMedia, myMedia, searchQuery]); // searchQuery eklendi
 
+const [isFaceModalOpen, setIsFaceModalOpen] = useState(false);
+const [faceMatchedIds, setFaceMatchedIds] = useState<string[] | null>(null);
+const [selfiePreviewUrl, setSelfiePreviewUrl] = useState<string | null>(null);
+
+
   // B. Görüntülenecek Liste (Filtreli)
-  const displayList = useMemo(() => {
-      let combined = mergeLists(feedMedia, myMedia);
-      if (selectedFilterGuest) {
-          combined = combined.filter(item => item.guestName === selectedFilterGuest);
-      }
-      return combined;
-  }, [feedMedia, myMedia, selectedFilterGuest]);
+const displayList = useMemo(() => {
+    let combined = mergeLists(feedMedia, myMedia);
+    if (faceMatchedIds !== null) {
+        combined = combined.filter(item => faceMatchedIds.includes(item.id));
+    } else if (selectedFilterGuest) {
+        combined = combined.filter(item => item.guestName === selectedFilterGuest);
+    }
+    return combined;
+}, [feedMedia, myMedia, selectedFilterGuest, faceMatchedIds]);
+
+
 
   // C. Mesaj Listesi
   const combinedMessages = useMemo(() => {
@@ -391,6 +405,7 @@ const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     for (let i = 0; i < files.length; i++) {
         let file = files[i]; 
         let thumbnailUrl: string | null = null;
+        let faceDescriptors: number[][] = []; // 1. DEĞİŞİKLİK: Yüz vektörleri dizisi
 
         try {
             // --- A. VİDEO İŞLEME ---
@@ -399,7 +414,6 @@ const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
                     errorLog.push(`${file.name}: Boyut çok büyük.`); continue; 
                 }
                 
-                // Süre kontrolü (Hata verirse yutuyoruz, iOS bazen okuyamaz)
                 if (eventData?.tier === 'free') {
                     try {
                         const duration = await getVideoDuration(file);
@@ -407,12 +421,10 @@ const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
                     } catch (err) {}
                 }
 
-                // 🌟 THUMBNAIL OLUŞTURMA VE YÜKLEME 🌟
                 setCurrentFileName(`Kapak resmi hazırlanıyor: ${file.name}...`);
                 const thumbFile = await generateVideoThumbnail(file);
 
                 if (thumbFile) {
-                    // Thumbnail'i Storage'a yükle (Video ile aynı klasöre ama farklı isimle)
                     const thumbRef = ref(storage, `uploads/${eventId}/${deviceId}/thumb_${Date.now()}.jpg`);
                     const thumbSnap = await uploadBytes(thumbRef, thumbFile);
                     thumbnailUrl = await getDownloadURL(thumbSnap.ref);
@@ -422,6 +434,15 @@ const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
             else if (file.type.startsWith('image/')) {
                 setCurrentFileName(`Sıkıştırılıyor: ${file.name}...`);
                 try { file = await compressImage(file); } catch (err) {}
+
+                // 2. DEĞİŞİKLİK: Fotoğraftaki yüzlerin matematiksel vektörünü çıkar
+                try {
+                    setCurrentFileName(`Yüz öznitelikleri analiz ediliyor: ${file.name}...`);
+                    const faces = await extractFaceDescriptors(file);
+                    faceDescriptors = faces.map(f => f.descriptor);
+                } catch (err) {
+                    console.warn("Yüz analizi atlandı:", err);
+                }
             }
 
             // --- C. DOSYA YÜKLEME ---
@@ -443,15 +464,15 @@ const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
                             eventId, guestName, deviceId, 
                             type: file.type.startsWith("video/") ? "video" : "image",
                             url: downloadURL,
-                            thumbnailUrl: thumbnailUrl, // 🔥 BURAYA DİKKAT: Elde ettiğimiz URL'i yazıyoruz
+                            thumbnailUrl: thumbnailUrl,
                             isPublic: isUploadPublic, 
                             isApproved: isAutoApproved,
                             createdAt: serverTimestamp(), 
                             likeCount: 0, likes: [], 
-                            storagePath: uploadTask.snapshot.ref.fullPath
+                            storagePath: uploadTask.snapshot.ref.fullPath,
+                            faceDescriptors // 3. DEĞİŞİKLİK: Veritabanına yüz vektörlerini kaydet
                         });
 
-                        // Gatekeeper Tetikleyici
                         await setDoc(doc(db, "guests", deviceId), {
                             deviceId, eventId, guestName,
                             hasUploaded: true,
@@ -478,6 +499,7 @@ const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     
     if (fileInputRef.current) fileInputRef.current.value = "";
 };
+
 
   if (!isLoaded || isEventLoading) return <div className="h-screen flex items-center justify-center bg-gray-50"><Loader2 className="animate-spin text-indigo-600" size={32} /></div>;
   if (isBanned) {
@@ -642,7 +664,31 @@ const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
                                                 Tümü
                                             </button>
                                         )}
-
+ {/* ✨ BENİ BUL (AI FACE SEARCH) BUTONU */}
+        <button
+            onClick={() => {
+                if (faceMatchedIds !== null) {
+                    setFaceMatchedIds(null);
+                    setSelfiePreviewUrl(null);
+                } else {
+                    setIsFaceModalOpen(true);
+                }
+            }}
+            className={`whitespace-nowrap px-4 py-2.5 rounded-full text-xs font-bold transition-all border flex items-center gap-1.5 shrink-0 shadow-sm ${
+                faceMatchedIds !== null
+                    ? "bg-indigo-600 text-white border-transparent scale-105"
+                    : isDarkMode
+                    ? "bg-indigo-500/20 text-indigo-300 border-indigo-400/30 hover:bg-indigo-500/30"
+                    : "bg-indigo-50 text-indigo-700 border-indigo-200 hover:bg-indigo-100"
+            }`}
+        >
+            {selfiePreviewUrl ? (
+                <img src={selfiePreviewUrl} alt="Ben" className="w-4 h-4 rounded-full object-cover" />
+            ) : (
+                <Sparkles size={14} />
+            )}
+            <span>{faceMatchedIds !== null ? `Beni Bul (${faceMatchedIds.length}) ✕` : "Beni Bul"}</span>
+        </button>
                                         {/* Misafir İsimleri */}
                                         {uniqueGuests.map((guest) => (
                                             <button
@@ -939,6 +985,19 @@ const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
             </div>
         </div>
       )}
+      <FaceSearchModal
+    isOpen={isFaceModalOpen}
+    onClose={() => setIsFaceModalOpen(false)}
+    mediaList={mergeLists(feedMedia, myMedia)}
+    onMatchFound={(matchedIds, preview) => {
+        setSelectedFilterGuest(null);
+        setFaceMatchedIds(matchedIds);
+        setSelfiePreviewUrl(preview);
+    }}
+    primaryColor={primaryColor}
+    isDarkMode={isDarkMode}
+/>
+
       </div>
     </ThemeWrapper>
   );

@@ -11,7 +11,7 @@ import { doc, deleteDoc } from "firebase/firestore";
 import JSZip from 'jszip';
 import { saveAs } from 'file-saver';
 import { THEMES } from "@/lib/themes";
-
+import FaceClustersTab from '@/components/dashboard/FaceClustersTab';
 // --- CUSTOM HOOKS ---
 import { useEventData } from '@/hooks/useEventData';
 import { useGuestManager } from '@/hooks/useGuestManager';
@@ -46,7 +46,7 @@ const { fetchGuestHistory } = useGuestManager(eventData?.id); // Hook'tan fonksi
   } = useGuestManager(eventData?.id);
 
   // --- UI STATE ---
-  const [activeTab, setActiveTab] = useState<'overview' | 'guests' | 'settings'>('overview');
+  const [activeTab, setActiveTab] = useState<'overview' | 'guests'  | 'faces' |  'settings'>('overview');
   const [guestToBan, setGuestToBan] = useState<any>(null);  // UI & Actions State
   const [isUpdatingTheme, setIsUpdatingTheme] = useState(false);
   const [isDownloading, setIsDownloading] = useState(false);
@@ -193,6 +193,9 @@ const executeBanGuest = async () => {
                   <UserCheck size={18} /> Misafirler & Onay
                   {pendingGuests.length > 0 && <span className="ml-1 bg-red-500 text-white text-[10px] px-1.5 py-0.5 rounded-full animate-pulse">{pendingGuests.length}</span>}
               </button>
+              <button onClick={() => setActiveTab('faces')} className={`py-4 text-sm font-bold flex items-center gap-2 border-b-2 transition-colors whitespace-nowrap ${activeTab === 'faces' ? 'border-indigo-600 text-indigo-600' : 'border-transparent text-gray-500 hover:text-gray-800'}`}>
+                <Sparkles size={18} /> AI Kişiler
+            </button>
               <button onClick={() => setActiveTab('settings')} className={`py-4 text-sm font-bold flex items-center gap-2 border-b-2 transition-colors ${activeTab === 'settings' ? 'border-indigo-600 text-indigo-600' : 'border-transparent text-gray-500 hover:text-gray-800'}`}><Sliders size={18} /> Ayarlar</button>
           </div>
       </div>
@@ -228,6 +231,12 @@ const executeBanGuest = async () => {
                 handleRejectAll={() => rejectAllGuests(pendingGuests)}
             />
         )}
+{activeTab === 'faces' && (
+    <FaceClustersTab 
+        photos={photos} 
+        setSelectedPhoto={setSelectedPhoto} 
+    />
+)}
 
         {activeTab === 'settings' && (
             <SettingsTab 
