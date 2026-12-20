@@ -1,0 +1,92 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // --- YARDIMCI FONKSİYONLAR ---
+    function isAdmin() {
+      return request.auth != null;
+    }
+
+    function isEventOwner(eventId) {
+      return isAdmin() 
+             && get(/databases/$(database)/documents/events/$(eventId)).data.ownerId == request.auth.uid;
+    }
+
+    function isEventActive(eventId) {
+      return get(/databases/$(database)/documents/events/$(eventId)).data.status == 'active';
+    }
+
+    // Misafir banlı mı kontrolü (Kayıt yoksa banlı değildir)
+    function isNotBanned(deviceId) {
+      return !exists(/databases/$(database)/documents/guests/$(deviceId))
+             || get(/databases/$(database)/documents/guests/$(deviceId)).data.status != 'banned';
+    }
+
+    // --- EVENTS (ETKİNLİKLER) ---
+    match /events/{eventId} {
+      allow read: if true;
+      allow create: if isAdmin() && request.resource.data.ownerId == request.auth.uid;
+      allow update: if isEventOwner(eventId) && request.resource.data.ownerId == resource.data.ownerId;
+      allow delete: if isEventOwner(eventId);
+    }
+
+    // --- GUESTS (MİSAFİRLER) ---
+    match /guests/{deviceId} {
+      allow read: if true;
+      
+      // Yeni misafir kaydı: Banlı status ile başlayamaz
+      allow create: if request.resource.data.status != 'banned';
+      
+      // Güncelleme: Admin her şeyi günceller; Misafir ise banlı değilse sadece yükleme bilgisini günceller (kendi banını kaldıramaz veya kendini 'approved' yapamaz!)
+      allow update: if isAdmin() 
+                    || (resource.data.status != 'banned' 
+                        && request.resource.data.status == resource.data.status);
+                        
+      allow delete: if isAdmin();
+    }
+
+    // --- MEDIA (FOTOĞRAF & VİDEO) ---
+    match /media/{mediaId} {
+      allow read: if true;
+      
+      // Yükleme: Etkinlik aktif olmalı, misafir banlı olmamalı ve veri formatı doğru olmalı
+      allow create: if isEventActive(request.resource.data.eventId)
+                    && isNotBanned(request.resource.data.deviceId)
+                    && (request.resource.data.type == 'image' || request.resource.data.type == 'video')
+                    && request.resource.data.guestName is string
+                    && request.resource.data.guestName.size() > 0
+                    && request.resource.data.guestName.size() <= 50;
+      
+      // Güncelleme: Sadece Admin veya etkinlik aktifken sadece beğeni alanları (likes, likeCount)
+      allow update: if isEventOwner(resource.data.eventId)
+                    || (isEventActive(resource.data.eventId)
+                        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['likes', 'likeCount']));
+
+      // Silme: Sadece Etkinlik Sahibi (Admin) silebilir (Not: Misafir silmesi için cihaz doğrulaması gerekir)
+      allow delete: if isEventOwner(resource.data.eventId);
+    }
+    
+    // --- MESSAGES (ANILAR/DEFTER) ---
+    match /messages/{messageId} {
+      allow read: if true;
+      
+      // Yükleme: Etkinlik aktif olmalı, misafir banlı olmamalı, metin veya ses kaydı olmalı
+      allow create: if isEventActive(request.resource.data.eventId)
+                    && isNotBanned(request.resource.data.deviceId)
+                    && (request.resource.data.type == 'text' || request.resource.data.type == 'audio')
+                    && request.resource.data.guestName is string
+                    && request.resource.data.guestName.size() > 0;
+                    
+      // Güncelleme: Sadece Etkinlik Sahibi (Admin) onay durumu vb. için güncelleyebilir
+      allow update: if isEventOwner(resource.data.eventId);
+      
+      // Silme: Sadece Etkinlik Sahibi (Admin) silebilir
+      allow delete: if isEventOwner(resource.data.eventId);
+    }
+
+    // --- USERS (HOST PROFİLİ) ---
+    match /users/{userId} {
+      allow read, write: if isAdmin() && request.auth.uid == userId;
+    }
+  }
+}
