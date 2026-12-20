@@ -1,6 +1,5 @@
 "use client";
-import React, { useState } from 'react';
-import { use } from "react";
+import React, { useState, useEffect, use } from 'react';
 // DÜZELTİLDİ: Eksik tüm ikonlar eklendi (MonitorPlay, Sparkles, ShieldCheck vs.)
 import { 
   LayoutDashboard, Palette, Sliders, Crown, UserCheck, Power, Trash2, Check, Loader2, X, 
@@ -153,9 +152,20 @@ const executeBanGuest = async () => {
   };
 
   // --- RENDER ---
+  useEffect(() => {
+    if (!loading) {
+      if (!user) {
+        router.push("/login");
+      } else if (eventData && eventData.ownerId !== user.uid) {
+        // Başkasının etkinliğine URL'den girmeye çalışırsa kendi paneline at
+        router.push("/dashboard");
+      }
+    }
+  }, [user, eventData, loading, router]);
 
   if (loading) return <div className="h-screen flex items-center justify-center"><Loader2 className="animate-spin text-indigo-600"/></div>;
-  if (!user) { router.push("/login"); return null; } // Auth check
+  if (!user || !eventData || eventData.ownerId !== user.uid) return null;
+
 
 
 
